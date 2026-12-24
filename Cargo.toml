@@ -1,6 +1,114 @@
 [package]
-name = "urn-rs-v2"
-version = "0.1.0"
+name = "urn-rs"
+version = "2.0.0"
+authors = ["Matej Škvarč <matej@skvarc.com>"]
 edition = "2024"
+rust-version = "1.89.0"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/mskvarc/urn-rs"
+documentation = "https://docs.rs/urn-rs"
+readme = "README.md"
+description = "RFC 8141 URNs: parse, compare, normalise and build them over any string storage, with typed components, literals checked at compile time, and a no_std SIMD parser that never allocates."
+keywords = ["urn", "uri", "rfc8141", "identifier", "parser"]
+categories = ["parser-implementations", "encoding", "no-std", "no-std::no-alloc", "web-programming"]
+include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE-APACHE.md", "/LICENSE-MIT.md"]
+autobenches = false
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+default = ["std"]
+# Runtime detection of SSSE3 and AVX2 on x86_64, here and in pct.
+std = ["alloc", "pct/std"]
+# Owned storage, `normalized()`, `compose` and the setters, the encoders and the owned results of `Decode`.
+alloc = ["pct/alloc", "serde?/alloc"]
+# `Serialize` and `Deserialize` for `Urn`.
+serde = ["dep:serde"]
+# `Urn::to_uuid`, and with `alloc` also `From<uuid::Uuid>`.
+uuid1 = ["dep:uuid"]
 
 [dependencies]
+pct = { version = "5.0.0", default-features = false }
+serde = { version = "1.0.230", optional = true, default-features = false }
+uuid = { version = "1.30.0", optional = true, default-features = false }
+
+# The versions with `=` are parsers that the tests and benchmarks compare with. The tests list where each disagrees, so
+# a new version is a change to that list.
+[dev-dependencies]
+criterion = { version = "0.8.2", features = ["html_reports"] }
+fluent-uri = "=0.4.1"
+oxiri = "=0.3.1"
+proptest = "1.12.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sip-uri = "=0.3.0"
+trybuild = "1.0.128"
+urn = "=0.7.0"
+urn-rs-1 = { package = "urn-rs", version = "=1.0.0" }
+
+[[test]]
+name = "differential"
+required-features = ["alloc"]
+
+[[test]]
+name = "serde"
+required-features = ["serde", "alloc"]
+
+[[test]]
+name = "uuid"
+required-features = ["uuid1", "alloc"]
+
+[[bench]]
+name = "parse"
+harness = false
+required-features = ["alloc"]
+
+[[bench]]
+name = "compare"
+harness = false
+required-features = ["alloc"]
+
+[lints.rust]
+missing_docs = "deny"
+unreachable_pub = "deny"
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unused_qualifications = "deny"
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(urn_rs_scalar)", "cfg(docsrs)"] }
+
+[lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+absolute_paths = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+branches_sharing_code = "warn"
+cast_possible_truncation = "deny"
+cast_possible_wrap = "deny"
+cast_sign_loss = "deny"
+cloned_instead_of_copied = "warn"
+expect_used = "deny"
+get_unwrap = "deny"
+indexing_slicing = "deny"
+map_unwrap_or = "deny"
+missing_const_for_fn = "warn"
+missing_docs_in_private_items = "deny"
+multiple_unsafe_ops_per_block = "deny"
+needless_collect = "warn"
+panic = "deny"
+redundant_clone = "warn"
+string_slice = "deny"
+todo = "deny"
+undocumented_unsafe_blocks = "deny"
+unimplemented = "deny"
+unnecessary_self_imports = "warn"
+unreachable = "deny"
+unwrap_used = "deny"
+used_underscore_binding = "warn"
+wildcard_dependencies = "deny"
+wildcard_enum_match_arm = "deny"
+wildcard_imports = "deny"
+
+[profile.bench]
+debug = true

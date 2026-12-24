@@ -1,0 +1,16 @@
+error[E0080]: evaluation panicked: invalid URN literal: the NID is not 2 to 32 characters long
+ --> tests/ui/nid_too_short.rs:2:13
+  |
+2 |     let _ = urn_rs::urn!("urn:a:b");
+  |             ^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `main::__URN_RS_LITERAL` failed inside this call
+  |
+note: inside `SyntaxError::abort`
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the failure occurred here
+  |
+ ::: src/error.rs
+  |
+  |             Reason::NidLength => panic!("invalid URN literal: the NID is not 2 to 32 characters long"),
+  |                                  --------------------------------------------------------------------- in this macro invocation

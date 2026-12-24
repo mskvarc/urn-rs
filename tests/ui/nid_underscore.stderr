@@ -1,0 +1,16 @@
+error[E0080]: evaluation panicked: invalid URN literal: a character is not allowed where it is
+ --> tests/ui/nid_underscore.rs:2:13
+  |
+2 |     let _ = urn_rs::nid!("a_b");
+  |             ^^^^^^^^^^^^^^^^^^^ evaluation of `main::__URN_RS_LITERAL` failed inside this call
+  |
+note: inside `SyntaxError::abort`
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the failure occurred here
+  |
+ ::: src/error.rs
+  |
+  |             Reason::InvalidCharacter { .. } => panic!("invalid URN literal: a character is not allowed where it is"),
+  |                                                --------------------------------------------------------------------- in this macro invocation

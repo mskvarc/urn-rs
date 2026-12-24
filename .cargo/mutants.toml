@@ -1,0 +1,29 @@
+# cargo-mutants configuration.
+#
+# Every mutant outside the kernels must be caught by the tests, except those listed here. A test cannot catch them,
+# because they change nothing a caller sees or make a loop endless. Each entry matches one mutant by the name that
+# `cargo mutants --list` prints, with its line and column only where the function has others of the same name, and
+# gives the reason.
+#
+# When an edit moves one of these lines, its mutant shows up as missed again: check that the reason still holds, then
+# update the line and column here.
+
+# The kernels are left out. Many of their mutants change only the speed, such as the length from which a wide kernel
+# runs, and others are in code of another architecture. Their tests compare each kernel with the table on every byte
+# value at every place instead.
+exclude_globs = ["src/scan/{class,scalar,simd}.rs", "src/scan/simd/{aarch64,escapes,kernels,level,nibbles,x86_64}.rs"]
+
+exclude_re = [
+    # No character of UTF-8 text starts with the byte 0x80.
+    'replace < with <= in unexpected$',
+    # The bits of the two halves never overlap.
+    'replace \| with \^ in char_at$',
+    # Four bytes earlier, the run starts in the component before or at its delimiter, at bytes that it skips as well.
+    'compact\.rs:96:34: replace \+ with - in scan$',
+    'compact\.rs:104:32: replace \+ with - in scan$',
+    # These loops or iterators never end.
+    'replace \+= with \*= in char_at$',
+    'compact\.rs:50:29: replace \+ with - in run$',
+    'compact\.rs:53:29: replace \+ with [-*] in run$',
+    "replace <impl Iterator for Decode<'_>>::next -> Option<u8> with Some\\([01]\\)$",
+]

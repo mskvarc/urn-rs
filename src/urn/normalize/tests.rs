@@ -1,0 +1,192 @@
+//! The normal form, its flags, and equivalence.
+
+use proptest::{
+    prelude::{Just, Strategy, prop, prop_oneof, proptest},
+    sample::select,
+};
+#[cfg(feature = "alloc")]
+use std::borrow::Cow;
+use std::{string::String, vec, vec::Vec};
+
+use crate::{
+    Urn,
+    urn::normalize::{WINDOW, equal_escapes},
+};
+
+#[cfg(feature = "alloc")]
+#[test]
+fn normalized_changes_only_case_where_rfc_8141_allows() {
+    let cases = [
+        ("URN:EXAMPLE:a%7e", "urn:example:a%7E"),
+        ("uRn:eXaMpLe:%3d%3a?=aoiwnfuafo", "urn:example:%3D%3A?=aoiwnfuafo"),
+        ("urn:example:a?+%2a?=%2b#%2c", "urn:example:a?+%2A?=%2B#%2C"),
+        ("urn:example:a/../b", "urn:example:a/../b"),
+        ("urn:example:a~b", "urn:example:a~b"),
+        ("urn:example:a?+R?=Q#F", "urn:example:a?+R?=Q#F"),
+        ("urn:ex:%c3%a9", "urn:ex:%C3%A9"),
+    ];
+    for (input, expected) in cases {
+        let urn = Urn::parse(input).unwrap();
+        let normal = urn.normalized();
+        assert_eq!(normal.as_str(), expected, "{input:?}");
+        assert!(normal.is_normalized(), "{input:?}");
+        assert_eq!(normal, Urn::parse(expected).unwrap(), "{input:?}");
+        assert_eq!(normal.layout, Urn::parse(expected).unwrap().layout, "{input:?}");
+        let owned: Urn = input.parse().unwrap();
+        assert_eq!(owned.into_normalized().as_str(), expected, "{input:?}");
+        assert_eq!(Urn::parse_normalized(input).unwrap().as_str(), expected, "{input:?}");
+        assert_eq!(Urn::parse_normalized(String::from(input)).unwrap().as_str(), expected, "{input:?}");
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[test]
+fn normal_text_is_borrowed_and_owned_text_keeps_its_buffer() {
+    let urn = Urn::parse("urn:ex:a%2F").unwrap();
+    assert!(matches!(urn.normalized().into_inner(), Cow::Borrowed(_)));
+    assert!(matches!(Urn::parse_normalized("urn:ex:a").unwrap().into_inner(), Cow::Borrowed(_)));
+    let owned: Urn = "URN:EX:a%2f".parse().unwrap();
+    let pointer = owned.as_str().as_ptr();
+    let normal = owned.into_normalized();
+    assert_eq!(normal.as_str().as_ptr(), pointer);
+    let text = String::from("URN:EX:a%2f");
+    let pointer = text.as_ptr();
+    let parsed = Urn::parse_normalized(text).unwrap();
+    assert!(matches!(parsed.into_inner(), Cow::Owned(text) if text.as_ptr() == pointer));
+}
+
+#[test]
+fn equivalent_pairs() {
+    let same = [
+        ("urn:example:a123,z456", "URN:example:a123,z456"),
+        ("urn:example:a123,z456", "urn:EXAMPLE:a123,z456"),
+        ("urn:example:a123,z456", "urn:example:a123,z456?+abc"),
+        ("urn:example:a123,z456", "urn:example:a123,z456?=xyz"),
+        ("urn:example:a123,z456", "urn:example:a123,z456#789"),
+        ("urn:example:a%2c", "urn:example:a%2C"),
+        ("urn:example:0123456789abcde%2fxyz%c3%a9", "URN:example:0123456789abcde%2Fxyz%C3%A9"),
+        ("urn:example:%aB0123456789abcdef0123456789%Cd", "urn:example:%Ab0123456789abcdef0123456789%cD"),
+    ];
+    let different = [
+        ("urn:example:a123,z456", "urn:example:a123,z456/foo"),
+        ("urn:example:a123,z456", "urn:example:a123%2Cz456"),
+        ("urn:example:A123,z456", "urn:example:a123,z456"),
+        ("urn:example:a~b", "urn:example:a%7Eb"),
+        ("urn:ex:a", "urn:exa:a"),
+        ("URN:ex:ab", "urn:exa:b"),
+        ("urn:ex:%2a", "urn:ex:%2b"),
+        ("urn:ex:a%2a", "URN:ex:b%2A"),
+        ("urn:example:0123456789abcde%2fAyz", "urn:example:0123456789abcde%2Fayz"),
+        ("urn:example:0123456789abcdef%2f", "urn:example:0123456789abcdef%2e"),
+        ("urn:example:%2f0123456789abcdefA", "urn:example:%2F0123456789abcdefa"),
+    ];
+    for (a, b, expected) in same.iter().map(|&(a, b)| (a, b, true)).chain(different.iter().map(|&(a, b)| (a, b, false))) {
+        let (left, right) = (Urn::parse(a).unwrap(), Urn::parse(b).unwrap());
+        assert_eq!(left.equivalent(&right), expected, "{a:?} {b:?}");
+        assert_eq!(right.equivalent(&left), expected, "{b:?} {a:?}");
+        #[cfg(feature = "alloc")]
+        assert_eq!(left.assigned_name().normalized() == right.assigned_name().normalized(), expected, "{a:?} {b:?}");
+    }
+}
+
+/// The normal form of `text`, an NSS: the two hex digits after every `%` in upper case. It is the reference of
+/// `equal_escapes`.
+fn normal(text: &[u8]) -> Vec<u8> {
+    let mut normal = text.to_vec();
+    let mut at = 0;
+    while at < normal.len() {
+        if normal[at] == b'%' {
+            normal.iter_mut().skip(at + 1).take(2).for_each(u8::make_ascii_uppercase);
+            at += 3;
+        } else {
+            at += 1;
+        }
+    }
+    normal
+}
+
+/// Checks `equal_escapes` on two NSSs of equal length, in both orders, against their normal forms, and returns what
+/// it gives.
+fn escapes_equal(left: &[u8], right: &[u8]) -> bool {
+    let expected = normal(left) == normal(right);
+    let (left_text, right_text) = (String::from_utf8_lossy(left), String::from_utf8_lossy(right));
+    assert_eq!(equal_escapes(left, right), expected, "{left_text:?} {right_text:?}");
+    assert_eq!(equal_escapes(right, left), expected, "{right_text:?} {left_text:?}");
+    expected
+}
+
+#[test]
+fn only_the_hex_digits_of_an_escape_ignore_case_at_every_place() {
+    // Each length and place puts the escape, and each other byte, in every position of a window, across the windows
+    // and in the bytes after the last one.
+    for len in 3..=3 * WINDOW + 2 {
+        for at in 0..=len - 3 {
+            let with = |escape: &[u8; 3]| {
+                let mut text = vec![b'a'; len];
+                text[at..at + 3].copy_from_slice(escape);
+                text
+            };
+            let left = with(b"%af");
+            assert!(escapes_equal(&left, &left));
+            for same in [b"%Af", b"%aF", b"%AF"] {
+                assert!(escapes_equal(&left, &with(same)), "{len} {at}");
+            }
+            for different in [b"%ae", b"%bf", b"%Bf", b"%a7"] {
+                assert!(!escapes_equal(&left, &with(different)), "{len} {at}");
+            }
+            for place in (0..len).filter(|place| !(at..at + 3).contains(place)) {
+                for (escape, byte) in [(b"%af", b'A'), (b"%AF", b'A'), (b"%af", b'b')] {
+                    let mut right = with(escape);
+                    right[place] = byte;
+                    assert!(!escapes_equal(&left, &right), "{len} {at} {place}");
+                }
+            }
+        }
+    }
+    assert!(escapes_equal(b"", b""));
+    assert!(escapes_equal(b"%c3%a9", b"%C3%A9"));
+    assert!(!escapes_equal(b"G", b"g"));
+}
+
+/// Two NSSs of equal length: pieces of text and escapes, and the same pieces with some letters in the other case or
+/// replaced by `b`, and some digits replaced by `7`, which keeps every escape valid.
+fn nss_pair() -> impl Strategy<Value = (Vec<u8>, Vec<u8>)> {
+    let piece = select(["a", "F", "f", "A", "9", ":", "zz", "%af", "%AF", "%Af", "%aF", "%2f", "%2F", "%e9"].as_slice());
+    let change = prop_oneof![8 => Just(0u8), 2 => Just(1), 1 => Just(2)];
+    (prop::collection::vec(piece, 0..=16), prop::collection::vec(change, 64)).prop_map(|(pieces, changes)| {
+        let left = pieces.concat().into_bytes();
+        let right = left
+            .iter()
+            .zip(changes)
+            .map(|(&byte, change)| match change {
+                1 if byte.is_ascii_alphabetic() => byte ^ 0x20,
+                2 if byte.is_ascii_alphabetic() => b'b',
+                2 if byte.is_ascii_digit() => b'7',
+                _ => byte,
+            })
+            .collect();
+        (left, right)
+    })
+}
+
+proptest! {
+    #[test]
+    fn equal_escapes_follows_the_normal_forms((left, right) in nss_pair()) {
+        escapes_equal(&left, &right);
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[test]
+fn normalising_is_idempotent_and_keeps_equivalence() {
+    for input in ["URN:EX:a%2f?+%2a#%2b", "urn:ex:a", "uRn:Ab:%aa%Bb%cC"] {
+        let urn = Urn::parse(input).unwrap();
+        let once = urn.normalized();
+        assert_eq!(once.normalized().as_str(), once.as_str());
+        assert!(urn.equivalent(&once));
+        assert_eq!(
+            urn.assigned_name().is_normalized(),
+            urn.normalized().assigned_name().as_str() == urn.assigned_name().as_str()
+        );
+    }
+}

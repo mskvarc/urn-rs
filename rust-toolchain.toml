@@ -1,0 +1,7 @@
+# Stable, so CI and local builds use the same compiler and the published crate never depends on nightly-only
+# behaviour. rustfmt, the docs.rs build of the docs and cargo-fuzz run on the nightly of fuzz/rust-toolchain.toml, and
+# the MSRV check on 1.89.0. With rust-src installed, a compile error quotes the standard library, so the expected
+# errors in tests/ui match only where every build has it.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rust-src"]
