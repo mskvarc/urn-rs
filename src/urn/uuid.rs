@@ -1,7 +1,7 @@
 //! Conversions between [`Urn`] and `uuid::Uuid`, with the feature `uuid1`. The one from `Uuid` needs `alloc` too.
 //!
-//! A UUID becomes `urn:uuid:` and its lower-case hyphenated form, which RFC 9562 section 4 gives as the output form,
-//! with no scan. [`Urn::to_uuid`] reads one back.
+//! A UUID becomes `urn:uuid:` and its lower-case hyphenated form, with no scan. RFC 4122 section 3 gives lower case as
+//! the output form, and RFC 9562, which obsoletes it, allows either case. [`Urn::to_uuid`] reads one back.
 
 #[cfg(feature = "alloc")]
 use alloc::string::String;
