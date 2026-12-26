@@ -45,7 +45,9 @@ pub enum Reason {
     NidLength,
     /// The NID starts or ends with `-` (RFC 8141 section 2).
     NidHyphen,
-    /// The NID is `urn`, in any case, which RFC 2141 section 2.1 reserves.
+    /// The NID is `urn`, in any case. No parse gives this reason: RFC 2141 section 2.1 reserved the NID, and RFC 8141,
+    /// which obsoletes it, does not.
+    #[deprecated(since = "2.1.0", note = "RFC 8141 allows the NID `urn`, so no parse gives this reason")]
     ReservedNid,
     /// The NID is not followed by `:` and an NSS.
     MissingNss,
@@ -101,6 +103,7 @@ impl Reason {
     pub const fn component(self) -> Option<Component> {
         match self {
             Reason::NotUrn | Reason::TooLong => None,
+            #[expect(deprecated, reason = "the variant stays in the API until the next major version")]
             Reason::NidLength | Reason::NidHyphen | Reason::ReservedNid => Some(Component::Nid),
             Reason::MissingNss | Reason::BareQuestionMark => Some(Component::Nss),
             Reason::Empty { component }
@@ -118,6 +121,7 @@ impl fmt::Display for Reason {
             Reason::NotUrn => f.write_str("the scheme is not `urn`"),
             Reason::NidLength => f.write_str("the NID is not 2 to 32 characters long"),
             Reason::NidHyphen => f.write_str("the NID starts or ends with `-`"),
+            #[expect(deprecated, reason = "the variant stays in the API until the next major version")]
             Reason::ReservedNid => f.write_str("the NID `urn` is reserved"),
             Reason::MissingNss => f.write_str("no `:` and NSS after the NID"),
             Reason::Empty { component } => write!(f, "the {component} is empty"),
@@ -200,6 +204,7 @@ impl SyntaxError {
             Reason::NotUrn => panic!("invalid URN literal: the scheme is not `urn`"),
             Reason::NidLength => panic!("invalid URN literal: the NID is not 2 to 32 characters long"),
             Reason::NidHyphen => panic!("invalid URN literal: the NID starts or ends with `-`"),
+            #[expect(deprecated, reason = "the variant stays in the API until the next major version")]
             Reason::ReservedNid => panic!("invalid URN literal: the NID `urn` is reserved"),
             Reason::MissingNss => panic!("invalid URN literal: no `:` and NSS after the NID"),
             Reason::Empty { .. } => panic!("invalid URN literal: a component is empty"),

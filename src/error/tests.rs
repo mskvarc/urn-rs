@@ -9,6 +9,7 @@ fn a_syntax_error_takes_twelve_bytes() {
 }
 
 #[test]
+#[expect(deprecated, reason = "a deprecated reason keeps its message and component")]
 fn every_reason_has_its_message() {
     let cases = [
         (Reason::NotUrn, "the scheme is not `urn`"),
@@ -58,6 +59,7 @@ fn every_reason_has_its_message() {
 }
 
 #[test]
+#[expect(deprecated, reason = "a deprecated reason keeps its message and component")]
 fn every_reason_names_its_component() {
     let (character, component) = ('_', Component::QComponent);
     let cases = [
