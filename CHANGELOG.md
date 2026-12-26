@@ -1,5 +1,37 @@
 # Changelog
 
+## [2.1.0](https://github.com/mskvarc/urn-rs/compare/v2.0.0...v2.1.0) - 2026-12-26
+
+### Highlights
+
+- `normalized_for_namespace()` gives the normal form with the rules of the namespace. It knows one namespace, `uuid`, and writes the UUID of a `urn:uuid:` URN in lower case, so two spellings of one UUID get the same form. `into_normalized_for_namespace()` does the same in place. `normalized()` and `equivalent()` don't change.
+- The parser accepts the NID `urn`, as RFC 8141 does.
+
+### Upgrade notes
+
+- `urn:urn:x` is a URN now. 2.0.0 rejected it, because RFC 2141 reserved the NID `urn`. RFC 8141, which obsoletes RFC 2141, doesn't. If your code relied on the rejection, check `urn.nid() == "urn"`.
+- `Reason::ReservedNid` is deprecated, because no parse gives it any more. The next major version removes it.
+
+### Changes
+
+#### 🗑️ Deprecations
+
+- **error:** deprecate `Reason::ReservedNid`
+
+#### 🚀 Features
+
+- add `normalized_for_namespace`
+- accept the nid `urn`
+
+#### 📚 Documentation
+
+- remove advice for specific standards
+- **uuid:** credit rfc 4122 for lower case
+
+#### 📦 Dependencies
+
+- bump rust-toolchain to 1.101.0
+
 ## [2.0.0](https://github.com/mskvarc/urn-rs/releases/tag/v2.0.0) - 2026-12-24
 
 ### Highlights

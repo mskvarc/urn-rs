@@ -192,7 +192,7 @@ dependencies = [
 
 [[package]]
 name = "urn-rs"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "pct",
  "serde",
@@ -214,5 +214,5 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "urn-rs 1.0.0",
- "urn-rs 2.0.0",
+ "urn-rs 2.1.0",
 ]
