@@ -12,12 +12,13 @@ use std::{
     str,
 };
 
-use urn_rs::{Urn, error::Component};
 #[cfg(feature = "alloc")]
 use urn_rs::{
+    Parts,
     component::{FComponent, Nid, Nss, QComponent, QParam, RComponent},
     error::SyntaxError,
 };
+use urn_rs::{Urn, error::Component};
 use urn_rs_1::{Error as Error1, UrnSlice};
 
 /// The variant of 1.0.0's error for the component of a 2.0 error.
@@ -124,7 +125,8 @@ pub fn parse_any(data: &[u8]) {
 }
 
 /// Equivalence of two URNs agrees with their normalised assigned names and with 1.0.0's `==`, normalising is
-/// idempotent, and the flags match `normalized()`. The input is the two URNs, with a newline between them.
+/// idempotent, the flags match `normalized()`, and the namespace form differs from it only in the case of the NSS of a
+/// `uuid` URN. The input is the two URNs, with a newline between them.
 ///
 /// # Panics
 ///
@@ -151,6 +153,12 @@ pub fn normalize_any(data: &[u8]) {
             once.assigned_name().as_str() == urn.assigned_name().as_str()
         );
         assert!(urn.equivalent(&once));
+        let form = urn.normalized_for_namespace();
+        assert_eq!(form.normalized_for_namespace().as_str(), form.as_str());
+        assert!(form.is_normalized());
+        let (parts, once) = (form.parts(), once.parts());
+        assert!(parts.nss == once.nss || parts.nid == "uuid" && *parts.nss.as_str() == once.nss.as_str().to_ascii_lowercase());
+        assert_eq!(Parts { nss: once.nss, ..parts }, once);
     }
 }
 

@@ -106,6 +106,8 @@ fn check_valid(case: &Valid) {
 fn check_valid_owned(case: &Valid, urn: &Urn<&str>) {
     let ctx = format!("{:?} ({})", case.input, case.source);
     assert_exact(case, &urn.normalized(), "normalized");
+    // The one UUID among the cases is in lower case, so the rule of its namespace changes nothing.
+    assert_exact(case, &urn.normalized_for_namespace(), "normalized_for_namespace");
     let assigned = urn.assigned_name();
     assert_eq!(
         assigned.is_normalized(),

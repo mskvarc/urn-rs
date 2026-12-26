@@ -135,6 +135,20 @@ fn main() -> Result<(), SyntaxError> {
 
 `normalized()` borrows text that is already normal and copies it otherwise. `Urn::parse_normalized` parses and normalises in one step, and `into_normalized()` changes a `Urn<String>` in place.
 
+RFC 8141 lets a namespace add rules of its own. A UUID compares without regard to case, so `normalized_for_namespace()` also writes the UUID of a `urn:uuid:` URN in lower case. It doesn't need the `uuid1` feature.
+
+```rust
+use urn_rs::{Urn, error::SyntaxError};
+
+fn main() -> Result<(), SyntaxError> {
+    let urn = Urn::parse("urn:uuid:F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6")?;
+    assert_eq!(urn.normalized_for_namespace(), "urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
+    Ok(())
+}
+```
+
+`uuid` is the only namespace it knows. That changes only in a major version, so you can store the result. `equivalent()` and `normalized()` don't apply the rule.
+
 `urn!` and `nid!` check a literal at compile time, without a proc macro. A bad one fails the build, and `cargo check` catches it as well. The other components have a `parse_const` that you can call in a constant.
 
 ```rust
@@ -171,7 +185,7 @@ The default feature is `std`. With default features off, the crate still parses,
 
 ## Scope
 
-`urn-rs` covers the syntax and equivalence of RFC 8141. It doesn't resolve URNs or check a NID against the IANA registry, and it doesn't know the rules of individual namespaces, so two ISBN URNs that differ only in their hyphens are not equivalent here.
+`urn-rs` covers the syntax and equivalence of RFC 8141. It doesn't resolve URNs or check a NID against the IANA registry, and apart from the case of a UUID it doesn't know the rules of individual namespaces, so two ISBN URNs that differ only in their hyphens are not equivalent here.
 
 NIDs that RFC 8141 section 5 keeps out of registration, such as `X-…`, `urn-0`, two-letter NIDs and `xn--…`, are valid syntax, so they parse. So does the NID `urn`, which RFC 2141 section 2.1 reserved and RFC 8141 does not.
 

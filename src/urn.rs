@@ -20,6 +20,8 @@ use crate::{
 #[cfg(feature = "alloc")]
 mod edit;
 mod identity;
+#[cfg(feature = "alloc")]
+mod namespace;
 mod normalize;
 #[cfg(feature = "serde")]
 mod serde;

@@ -2,8 +2,9 @@
 //!
 //! RFC 8141 section 3.1 lets only `urn`, the NID and the hex digits of `%XX` differ in case between equivalent URNs.
 //! Percent-encoded characters are not decoded, and the r-, q- and f-components are ignored. These methods follow that
-//! section and no rules of a namespace. The normal form takes its hex case from the `rfc8141` module of pct.
-//! Equivalence writes no normal form: it compares the two texts as they are, [`WINDOW`] bytes at a time.
+//! section and no rule of a namespace, which `Urn::normalized_for_namespace` applies. The normal form takes its hex case
+//! from the `rfc8141` module of pct. Equivalence writes no normal form: it compares the two texts as they are,
+//! [`WINDOW`] bytes at a time.
 
 #[cfg(feature = "alloc")]
 use alloc::{borrow::Cow, string::String};

@@ -37,8 +37,11 @@
 //! - `urn.assigned_name().normalized()` is the key for a map keyed by equivalence, because two URNs are equivalent
 //!   exactly when those keys are equal.
 //!
-//! `Urn::normalized` gives the RFC 8141 normal form, and `Urn::parse_normalized` parses straight into it. No
-//! method applies the lexical-equivalence rules of a namespace.
+//! `Urn::normalized` gives the RFC 8141 normal form, and `Urn::parse_normalized` parses straight into it.
+//!
+//! RFC 8141 lets a namespace add rules of its own. `Urn::normalized_for_namespace` gives the normal form with those of
+//! `uuid`, the one namespace it knows: it writes the UUID in lower case. The set of namespaces changes only in a major
+//! version, so the result can be stored. Every other method treats all namespaces alike.
 //!
 //! # Literals
 //!
@@ -54,8 +57,8 @@
 //! # Features
 //!
 //! - `std` (default) turns on `alloc` and the runtime detection of SSSE3 and AVX2 on `x86_64`.
-//! - `alloc` gives owned storage, `normalized()`, `parse_normalized()`, `compose` and the setters, the encoders, the
-//!   owned results of `decode()`, and `FromStr`.
+//! - `alloc` gives owned storage, `normalized()`, `parse_normalized()`, `normalized_for_namespace()`, `compose` and the
+//!   setters, the encoders, the owned results of `decode()`, and `FromStr`.
 //! - `serde` gives `Serialize` and `Deserialize`.
 //! - `uuid1` gives `Urn::to_uuid`, and with `alloc` also `From<uuid::Uuid>`.
 //!
