@@ -6,6 +6,7 @@
 //! features (`--no-default-features` fuzzes the `no_std` build).
 
 use std::{
+    borrow::Cow,
     collections::hash_map::RandomState,
     hash::{BuildHasher, Hash},
     str,
@@ -38,6 +39,20 @@ const fn same(v2: Option<&str>, v1: Option<&str>) -> bool {
         (Some(v2), Some(v1)) => v2.eq_ignore_ascii_case(v1),
         (None, None) => true,
         _ => false,
+    }
+}
+
+/// `text` with the NID `urn` replaced by another one. 1.0.0 rejects that NID, which RFC 2141 section 2.1 reserved, and
+/// 2.1 treats it as any other, after RFC 8141.
+fn without_nid_urn(text: &str) -> Cow<'_, str> {
+    let Some((scheme, rest)) = text.split_once(':') else {
+        return Cow::Borrowed(text);
+    };
+    let (nid, after) = rest.split_at(rest.find(':').unwrap_or(rest.len()));
+    if nid.eq_ignore_ascii_case("urn") {
+        Cow::Owned(format!("{scheme}:nid{after}"))
+    } else {
+        Cow::Borrowed(text)
     }
 }
 
@@ -80,7 +95,7 @@ fn assert_scanners_agree(text: &str) {
 }
 
 /// Parses arbitrary text, calls every method, and checks acceptance and components against 1.0.0, and the
-/// `const` instance of the scanner against the run-time one.
+/// `const` instance of the scanner against the run-time one. 1.0.0 gets a text with the NID `urn` under another NID.
 ///
 /// # Panics
 ///
@@ -88,18 +103,20 @@ fn assert_scanners_agree(text: &str) {
 pub fn parse_any(data: &[u8]) {
     let Ok(text) = str::from_utf8(data) else { return };
     assert_scanners_agree(text);
-    let (v2, v1) = (Urn::parse(text), UrnSlice::try_from(text));
+    let renamed = without_nid_urn(text);
+    let (v2, v1) = (Urn::parse(text), UrnSlice::try_from(&*renamed));
     assert_eq!(v2.is_ok(), v1.is_ok(), "{text:?}: 2.0 {v2:?}, 1.0.0 {v1:?}");
     match (v2, v1) {
         (Ok(v2), Ok(v1)) => {
             exercise(&v2);
-            assert!(same(Some(v2.nid().as_str()), Some(v1.nid())), "{text:?}");
+            let nid = if v2.nid() == "urn" { "nid" } else { v2.nid().as_str() };
+            assert!(same(Some(nid), Some(v1.nid())), "{text:?}");
             assert!(same(Some(v2.nss().as_str()), Some(v1.nss())), "{text:?}");
             assert!(same(v2.r_component().map(|r| r.as_str()), v1.r_component()), "{text:?}");
             assert!(same(v2.q_component().map(|q| q.as_str()), v1.q_component()), "{text:?}");
             assert!(same(v2.f_component().map(|f| f.as_str()), v1.f_component()), "{text:?}");
             #[cfg(feature = "alloc")]
-            assert_eq!(v2.normalized().as_str(), v1.as_str(), "{text:?}");
+            assert_eq!(without_nid_urn(v2.normalized().as_str()), v1.as_str(), "{text:?}");
         }
         (Err(v2), Err(v1)) => assert_eq!(error_1(v2.component()), Some(v1), "{text:?}"),
         _ => {}

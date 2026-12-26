@@ -125,8 +125,7 @@ impl<S: Deref<Target = str>> Urn<S> {
     /// # Errors
     ///
     /// The [`SyntaxError`] of the first component that breaks RFC 8141 section 2. In a NID, a disallowed character among
-    /// the first 33 is reported before the length and the hyphens. The NID `urn` is rejected, as RFC 2141 section 2.1
-    /// reserves it, and so is text of 4 GiB or more.
+    /// the first 33 is reported before the length and the hyphens. Text of 4 GiB or more is rejected too.
     ///
     /// The error borrows nothing, so `?` turns it into any error type, and `text` is dropped. `Urn::try_from(string)`
     /// gives a rejected `String` back.

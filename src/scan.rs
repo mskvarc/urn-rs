@@ -128,19 +128,14 @@ const fn scheme(bytes: &[u8]) -> Option<bool> {
     }
 }
 
-/// Whether the NID of `len` bytes from `start` is `urn` in any case, which RFC 2141 section 2.1 reserves.
-const fn reserved(bytes: &[u8], start: usize, len: usize) -> bool {
-    len == 3 && bytes[start] | 0x20 == b'u' && bytes[start + 1] | 0x20 == b'r' && bytes[start + 2] | 0x20 == b'n'
-}
-
 /// Whether `bytes[at]` is `?` and `next` follows it.
 const fn question(bytes: &[u8], at: usize, next: u8) -> bool {
     at + 1 < bytes.len() && bytes[at] == b'?' && bytes[at + 1] == next
 }
 
 /// Checks the NID from `start` that a NID kernel found, `run`, followed by what `end` allows. The checks run in a fixed
-/// order, which also sets which error wins: a 33rd NID byte, then the byte after the NID, then the length, the hyphens
-/// and the reserved NID `urn`.
+/// order, which also sets which error wins: a 33rd NID byte, then the byte after the NID, then the length and the
+/// hyphens.
 const fn nid(bytes: &[u8], start: usize, end: NidEnd, run: Run) -> Result<Scanned, SyntaxError> {
     let i = run.end;
     let len = i - start;
@@ -164,9 +159,6 @@ const fn nid(bytes: &[u8], start: usize, end: NidEnd, run: Run) -> Result<Scanne
     }
     if bytes[i - 1] == b'-' {
         return Err(error(i - 1, Reason::NidHyphen));
-    }
-    if reserved(bytes, start, len) {
-        return Err(error(start, Reason::ReservedNid));
     }
     Ok(Scanned { end: i, normal: run.normal })
 }

@@ -173,7 +173,7 @@ The default feature is `std`. With default features off, the crate still parses,
 
 `urn-rs` covers the syntax and equivalence of RFC 8141. It doesn't resolve URNs or check a NID against the IANA registry, and it doesn't know the rules of individual namespaces, so two ISBN URNs that differ only in their hyphens are not equivalent here.
 
-The NID `urn` is rejected, because RFC 2141 section 2.1 reserves it. Other NIDs that RFC 8141 section 5 keeps out of registration, such as `X-…`, `urn-0`, two-letter NIDs and `xn--…`, are valid syntax, so they parse.
+NIDs that RFC 8141 section 5 keeps out of registration, such as `X-…`, `urn-0`, two-letter NIDs and `xn--…`, are valid syntax, so they parse. So does the NID `urn`, which RFC 2141 section 2.1 reserved and RFC 8141 does not.
 
 ## Upgrading from 1.x
 

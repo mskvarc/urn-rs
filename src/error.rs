@@ -171,8 +171,8 @@ impl SyntaxError {
     }
 
     /// The byte offset of the character that breaks the rule. It is that of the `%` for a malformed escape, the start of
-    /// the NID for a wrong length or the reserved NID, the place of the missing text for an empty component or a missing
-    /// NSS, and 0 for [`Reason::NotUrn`] and [`Reason::TooLong`].
+    /// the NID for a wrong length, the place of the missing text for an empty component or a missing NSS, and 0 for
+    /// [`Reason::NotUrn`] and [`Reason::TooLong`].
     #[must_use]
     pub const fn offset(&self) -> usize {
         self.offset as usize

@@ -16,7 +16,6 @@ use crate::{
             NidLength,
             NotAscii,
             NotUrn,
-            ReservedNid,
         },
         SyntaxError,
     },
@@ -51,8 +50,6 @@ pub(crate) const REJECTED: &[(&str, Reason, usize)] = &[
     ("urn:0123456789abcdef0123456789abcdef0:x", NidLength, 4),
     ("urn:-ab:c", NidHyphen, 4),
     ("urn:ab-:c", NidHyphen, 6),
-    ("urn:urn:c", ReservedNid, 4),
-    ("urn:URN:c", ReservedNid, 4),
     (
         "urn:a_b:c",
         InvalidCharacter {

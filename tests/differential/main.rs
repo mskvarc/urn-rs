@@ -1,11 +1,11 @@
 //! urn-rs 2.0 against 1.0.0, imported as `urn_rs_1`, on generated input.
 //!
 //! 1.0.0 is the oracle: 2.0 accepts and rejects what it does, finds the same components, and gives its normal form,
-//! equivalence, encodings and decodings, except where the 2.0 release notes list a change.
+//! equivalence, encodings and decodings, except where the release notes of 2.0 or 2.1 list a change.
 
 mod strategy;
 
-use std::{collections::HashSet, str};
+use std::{borrow::Cow, collections::HashSet, str};
 
 use proptest::{
     collection::vec,
@@ -43,14 +43,28 @@ const fn same(v2: Option<&str>, v1: Option<&str>) -> bool {
     }
 }
 
+/// `text` with the NID `urn` replaced by another one. 1.0.0 rejects that NID, which RFC 2141 section 2.1 reserved, and
+/// 2.1 treats it as any other, after RFC 8141.
+fn without_nid_urn(text: &str) -> Cow<'_, str> {
+    let Some((scheme, rest)) = text.split_once(':') else {
+        return Cow::Borrowed(text);
+    };
+    let (nid, after) = rest.split_at(rest.find(':').unwrap_or(rest.len()));
+    if nid.eq_ignore_ascii_case("urn") {
+        Cow::Owned(format!("{scheme}:nid{after}"))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(cases()))]
 
     /// Every case is accepted or rejected exactly as by 1.0.0, and a rejection names the component of 1.0.0's
-    /// error.
+    /// error. 1.0.0 gets a text with the NID `urn` under another NID.
     #[test]
     fn acceptance_matches_1_0_0(text in inputs()) {
-        match (Urn::parse(text.as_str()), UrnSlice::try_from(text.as_str())) {
+        match (Urn::parse(text.as_str()), UrnSlice::try_from(&*without_nid_urn(&text))) {
             (Ok(_), Ok(_)) => {}
             (Err(v2), Err(v1)) => {
                 assert_eq!(error_1(v2.component()), Some(v1), "{text:?}: {v2}");

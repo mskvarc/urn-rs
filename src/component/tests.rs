@@ -23,6 +23,7 @@ fn fault<T>(result: Result<T, SyntaxError>) -> Option<(Reason, usize)> {
 fn each_parse_accepts_its_component() {
     let urn = Urn::parse("URN:EXAMPLE:a%2c?+R?=Q#F").unwrap();
     assert_eq!(Nid::parse(urn.nid().as_str()).unwrap(), urn.nid());
+    assert_eq!(Nid::parse("URN").unwrap().as_str(), "URN");
     assert_eq!(Nss::parse(urn.nss().as_str()).unwrap(), urn.nss());
     assert_eq!(RComponent::parse("r/?x").unwrap().as_str(), "r/?x");
     assert_eq!(RComponent::parse("r?+s").unwrap().as_str(), "r?+s");
@@ -89,7 +90,6 @@ fn each_parse_rejects_with_offsets_within_the_component() {
                 1,
             )),
         ),
-        (fault(Nid::parse("urn")), Some((Reason::ReservedNid, 0))),
         (
             fault(Nid::parse("ex:")),
             Some((

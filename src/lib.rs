@@ -62,11 +62,11 @@
 //! Parsing, every accessor, the components, `equivalent()`, `is_normalized()`, `decode()` as an iterator, the literal
 //! macros and `SyntaxError` work on `core` alone.
 //!
-//! # The NID `urn`
+//! # NIDs that are not registered
 //!
-//! The parser rejects the NID `urn`, which RFC 2141 section 2.1 reserves. It accepts the other NIDs that RFC 8141
-//! section 5 keeps out of registration, such as `X-…`, `urn-0`, two-letter NIDs and `xn--…`, because their syntax is
-//! valid.
+//! The parser checks the syntax of a NID and not its registration. So it accepts the NIDs that RFC 8141 section 5 keeps
+//! out of registration, such as `X-…`, `urn-0`, two-letter NIDs and `xn--…`. It also accepts `urn`, which RFC 2141
+//! section 2.1 reserved and RFC 8141 does not.
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 

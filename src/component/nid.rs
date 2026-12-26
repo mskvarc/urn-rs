@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// A namespace identifier, such as `isbn` in `urn:isbn:0451450523`. It is 2 to 32 letters, digits and hyphens, and
-/// starts and ends with a letter or digit. It is never `urn`, which RFC 2141 section 2.1 reserves.
+/// starts and ends with a letter or digit.
 ///
 /// A `Nid` compares, orders and hashes without regard to ASCII case. `==` takes a string on either side, so the NID
 /// of `urn:NGSI-LD:x` equals `"ngsi-ld"`. Its `as_str()` is the text as written, which compares with case.

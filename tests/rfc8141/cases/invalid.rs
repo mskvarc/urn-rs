@@ -2,19 +2,7 @@
 
 use urn_rs::error::{
     Component::{FComponent, Nid, Nss, QComponent, RComponent},
-    Reason::{
-        BareQuestionMark,
-        Empty,
-        InvalidCharacter,
-        InvalidPercentEncoding,
-        LeadingCharacter,
-        MissingNss,
-        NidHyphen,
-        NidLength,
-        NotAscii,
-        NotUrn,
-        ReservedNid,
-    },
+    Reason::{BareQuestionMark, Empty, InvalidCharacter, InvalidPercentEncoding, LeadingCharacter, MissingNss, NidHyphen, NidLength, NotAscii, NotUrn},
 };
 
 use crate::cases::{Invalid, bad};
@@ -33,7 +21,6 @@ pub(crate) const CASES: &[Invalid] = &[
     bad("urn:abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbc:x", NidLength, 4).src("RFC 8141 §2 ABNF: NID longer than 32"),
     bad("urn:-ab:x", NidHyphen, 4).src("RFC 8141 §2 ABNF: NID starts with '-'"),
     bad("urn:ab-:x", NidHyphen, 6).src("RFC 8141 Appendix B: no trailing '-' in NID"),
-    bad("urn:urn:x", ReservedNid, 4).src("RFC 2141 §2: NID 'urn' is reserved"),
     bad("urn:a_b:x", InvalidCharacter { character: '_', component: Nid }, 5).src("RFC 8141 §2 ABNF: '_' is not ldh"),
     bad("urn:a.b:x", InvalidCharacter { character: '.', component: Nid }, 5).src("RFC 8141 §2 ABNF: '.' is not ldh"),
     bad("urn:a%62:x", InvalidCharacter { character: '%', component: Nid }, 5).src("RFC 8141 §2.1: no encoding mechanism in NIDs"),
@@ -73,7 +60,6 @@ pub(crate) const CASES: &[Invalid] = &[
     bad("URN:-leading:w", NidHyphen, 4).src("go-urn tables_test.go:1998"),
     bad("URN:-xxx:x", NidHyphen, 4).src("go-urn tables_test.go:1111, gourn urn_test.go:309"),
     bad("URN:@,:x", InvalidCharacter { character: '@', component: Nid }, 4).src("go-urn tables_test.go:1171"),
-    bad("URN:URN:NSS", ReservedNid, 4).src("RFC 2141 §2: NID 'urn' is reserved; go-urn tables_test.go:1218"),
     bad("URN:a!?:x", InvalidCharacter { character: '!', component: Nid }, 5).src("go-urn tables_test.go:1162, go-urn tables_test.go:1377"),
     bad("URN:abcd-:x", NidHyphen, 8).src("RFC 8141 Appendix B: no trailing '-' in NID; go-urn tables_test.go:815, gourn urn_test.go:177"),
     bad("URN:bc'.@:x", InvalidCharacter { character: '\'', component: Nid }, 6).src("go-urn tables_test.go:1189"),
@@ -102,9 +88,6 @@ pub(crate) const CASES: &[Invalid] = &[
     bad("urn::a", NidLength, 4).src("urns parser.spec.ts:64"),
     bad("urn::colon:nss", NidLength, 4).src("go-urn tables_test.go:1131, gourn urn_test.go:315"),
     bad("urn:A:x", NidLength, 4).src("urnlib NID_RFC2141Test.java:51, urnlib NID_RFC8141Test.java:44"),
-    bad("urn:URN:NSS", ReservedNid, 4).src("RFC 2141 §2: NID 'urn' is reserved; go-urn tables_test.go:1209, gourn urn_test.go:345"),
-    bad("urn:UrN:NSS", ReservedNid, 4).src("RFC 2141 §2: NID 'urn' is reserved; go-urn tables_test.go:1227"),
-    bad("urn:Urn:NSS", ReservedNid, 4).src("RFC 2141 §2: NID 'urn' is reserved; go-urn tables_test.go:1236, go-urn tables_test.go:1386"),
     bad("urn:X-:nss", NidHyphen, 5).src("RFC 8141 Appendix B: no trailing '-' in NID; go-urn tables_test.go:2052"),
     bad("urn:a", NidLength, 4).src("go-urn tables_test.go:1451, go-urn tables_test.go:2250"),
     bad("urn:a1{}", InvalidCharacter { character: '{', component: Nid }, 6).src("go-urn tables_test.go:2304"),
@@ -192,9 +175,7 @@ pub(crate) const CASES: &[Invalid] = &[
     bad("urn:mm:?", Empty { component: Nss }, 7).src("go-urn tables_test.go:2205"),
     bad("urn:spazio bianco:NSS", InvalidCharacter { character: ' ', component: Nid }, 10).src("go-urn tables_test.go:1395"),
     bad("urn:ss--:nss", NidHyphen, 7).src("RFC 8141 Appendix B: no trailing '-' in NID; go-urn tables_test.go:2070"),
-    bad("urn:urn", ReservedNid, 4).src("RFC 2141 §2: NID 'urn' is reserved; gourn urn_test.go:447"),
-    bad("urn:urn:NSS", ReservedNid, 4).src("RFC 2141 §2: NID 'urn' is reserved; go-urn tables_test.go:1200, gourn urn_test.go:339"),
-    bad("urn:urn:user:123", ReservedNid, 4).src("RFC 2141 §2: NID 'urn' is reserved; gourn urn_test.go:415"),
+    bad("urn:urn", MissingNss, 7).src("valid NID, missing ':' and NSS; gourn urn_test.go:447"),
     bad("urn:white space:NSS", InvalidCharacter { character: ' ', component: Nid }, 9).src("go-urn tables_test.go:1247, gourn urn_test.go:351"),
     bad("urn:xn--:nss", NidHyphen, 7).src("RFC 8141 Appendix B: no trailing '-' in NID; go-urn tables_test.go:2061"),
     bad("urn:yz-:nss", NidHyphen, 6).src("RFC 8141 Appendix B: no trailing '-' in NID; go-urn tables_test.go:2034"),

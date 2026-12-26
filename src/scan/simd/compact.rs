@@ -7,7 +7,7 @@
 
 use crate::{
     layout::{Flags, Layout},
-    scan::{Run, reserved, scalar::escape, scheme, simd::Masks},
+    scan::{Run, scalar::escape, scheme, simd::Masks},
 };
 
 /// The bits from `at` up, none from 64.
@@ -80,7 +80,7 @@ pub(crate) fn scan(bytes: &[u8], masks: Masks) -> Option<Layout> {
     }
     let nid_end = first_outside(masks.nid, 4);
     let nid_len = nid_end - 4;
-    if !(2..=32).contains(&nid_len) || bytes.get(nid_end) != Some(&b':') || bytes[4] == b'-' || bytes[nid_end - 1] == b'-' || reserved(bytes, 4, nid_len) {
+    if !(2..=32).contains(&nid_len) || bytes.get(nid_end) != Some(&b':') || bytes[4] == b'-' || bytes[nid_end - 1] == b'-' {
         return None;
     }
     let path = masks.path;

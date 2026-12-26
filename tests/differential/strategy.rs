@@ -14,10 +14,10 @@ const SCHEMES: &[&str] = &["urn:", "URN:", "uRn:"];
 const NON_SCHEMES: &[&str] = &["", "ur", "urn", "urx:", "url:", "urn ", "urnx:", ":"];
 
 /// The valid NIDs of generated URNs.
-const NIDS: &[&str] = &["ex", "EXAMPLE", "ngsi-ld", "a-b", "abcdefghijklmnopqrstuvwxyz012345"];
+const NIDS: &[&str] = &["ex", "EXAMPLE", "ngsi-ld", "a-b", "urn", "abcdefghijklmnopqrstuvwxyz012345"];
 
 /// The invalid NIDs of generated URNs.
-const BAD_NIDS: &[&str] = &["urn", "-a", "a-", "a", "abcdefghijklmnopqrstuvwxyz0123456", "a_b"];
+const BAD_NIDS: &[&str] = &["-a", "a-", "a", "abcdefghijklmnopqrstuvwxyz0123456", "a_b"];
 
 /// The pieces of a generated NSS that an NSS may hold anywhere but at its start.
 const NSS_PIECES: &[&str] = &["a", "A", ":", "/", "%2c", "%2C", "~", "&", "@"];
