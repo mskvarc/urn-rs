@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        The crate follows RFC 8141. Where RFC 2141 or another URN library disagrees with it, the crate follows RFC 8141, except that it keeps the NID `urn` reserved, as RFC 2141 section 2.1 does.
+        The crate follows RFC 8141. Where RFC 2141 or another URN library disagrees with it, the crate follows RFC 8141.
 
-        Two things are left out on purpose. NIDs are checked for syntax only, because the rules of RFC 8141 section 5 govern registration. The lexical-equivalence rules of a namespace are not applied.
+        NIDs are checked for syntax only, because the rules of RFC 8141 section 5 govern registration.
   - type: input
     id: section
     attributes:

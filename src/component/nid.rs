@@ -18,16 +18,16 @@ use crate::{
 /// starts and ends with a letter or digit.
 ///
 /// A `Nid` compares, orders and hashes without regard to ASCII case. `==` takes a string on either side, so the NID
-/// of `urn:NGSI-LD:x` equals `"ngsi-ld"`. Its `as_str()` is the text as written, which compares with case.
+/// of `urn:ISBN:0451450523` equals `"isbn"`. Its `as_str()` is the text as written, which compares with case.
 ///
 /// ```
 /// use urn_rs::{Urn, component::Nid, nid};
 ///
-/// let urn = Urn::parse("urn:NGSI-LD:Building:store001").unwrap();
-/// assert_eq!(urn.nid(), "ngsi-ld");
-/// assert_eq!("ngsi-ld", urn.nid());
-/// assert_eq!(urn.nid(), nid!("ngsi-ld"));
-/// assert_ne!(urn.nid().as_str(), "ngsi-ld");
+/// let urn = Urn::parse("urn:ISBN:0451450523").unwrap();
+/// assert_eq!(urn.nid(), "isbn");
+/// assert_eq!("isbn", urn.nid());
+/// assert_eq!(urn.nid(), nid!("isbn"));
+/// assert_ne!(urn.nid().as_str(), "isbn");
 /// assert!(Nid::parse("a_b").is_err());
 /// ```
 #[derive(Clone, Copy)]

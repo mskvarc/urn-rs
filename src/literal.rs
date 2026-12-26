@@ -39,8 +39,8 @@ macro_rules! urn {
 /// ```
 /// use urn_rs::{Urn, component::Nid, nid};
 ///
-/// const NGSI_LD: Nid = nid!("ngsi-ld");
-/// assert_eq!(Urn::parse("urn:NGSI-LD:x").unwrap().nid(), NGSI_LD);
+/// const ISBN: Nid = nid!("isbn");
+/// assert_eq!(Urn::parse("urn:ISBN:0451450523").unwrap().nid(), ISBN);
 /// ```
 ///
 /// ```compile_fail

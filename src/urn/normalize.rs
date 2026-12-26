@@ -143,8 +143,8 @@ impl Urn<String> {
     /// ```
     /// use urn_rs::Urn;
     ///
-    /// let urn: Urn = "URN:NGSI-LD:Building:a%2f".parse().unwrap();
-    /// assert_eq!(urn.into_normalized(), "urn:ngsi-ld:Building:a%2F");
+    /// let urn: Urn = "URN:EXAMPLE:report:a%2f".parse().unwrap();
+    /// assert_eq!(urn.into_normalized(), "urn:example:report:a%2F");
     /// ```
     #[must_use]
     pub fn into_normalized(mut self) -> Urn<String> {

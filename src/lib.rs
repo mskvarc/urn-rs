@@ -30,8 +30,8 @@
 //!
 //! # Comparing URNs
 //!
-//! - `==`, `Hash` and `Ord` compare the text as written. RDF and JSON-LD compare a URN used as an IRI this way, and
-//!   `Borrow<str>` holds, so a map keyed by `Urn` is searched with a `&str`. `==` takes a string on either side.
+//! - `==`, `Hash` and `Ord` compare the text as written, and `Borrow<str>` holds, so a map keyed by `Urn` is searched
+//!   with a `&str`. `==` takes a string on either side.
 //! - [`Urn::equivalent`] is RFC 8141 section 3.1 equivalence. It ignores the case of `urn`, the NID and the hex digits
 //!   of `%XX`, and ignores the r-, q- and f-components.
 //! - `urn.assigned_name().normalized()` is the key for a map keyed by equivalence, because two URNs are equivalent
@@ -40,8 +40,9 @@
 //! `Urn::normalized` gives the RFC 8141 normal form, and `Urn::parse_normalized` parses straight into it.
 //!
 //! RFC 8141 lets a namespace add rules of its own. `Urn::normalized_for_namespace` gives the normal form with those of
-//! `uuid`, the one namespace it knows: it writes the UUID in lower case. The set of namespaces changes only in a major
-//! version, so the result can be stored. Every other method treats all namespaces alike.
+//! `uuid`, the one namespace it knows: it writes the UUID in lower case.
+//! `urn.assigned_name().normalized_for_namespace()` is the key without the r-, q- and f-components. Every other method
+//! of the default build treats all namespaces alike.
 //!
 //! # Literals
 //!
@@ -50,8 +51,8 @@
 //! ```
 //! use urn_rs::{Urn, nid, urn};
 //!
-//! const URN: Urn<&str> = urn!("urn:ngsi-ld:Building:store001");
-//! assert_eq!(URN.nid(), nid!("NGSI-LD"));
+//! const URN: Urn<&str> = urn!("urn:isbn:0451450523");
+//! assert_eq!(URN.nid(), nid!("ISBN"));
 //! ```
 //!
 //! # Features
@@ -88,7 +89,8 @@ mod urn;
 
 pub use crate::{parts::Parts, urn::Urn};
 
-/// The examples of the README, compiled and run as documentation tests. They use owned URNs, so they need `alloc`.
-#[cfg(all(doctest, feature = "alloc"))]
+/// The examples of the README, compiled and run as documentation tests. They use owned URNs and `uuid::Uuid`, so they
+/// need `alloc` and `uuid1`.
+#[cfg(all(doctest, feature = "alloc", feature = "uuid1"))]
 #[doc = include_str!("../README.md")]
 struct ReadmeExamples;

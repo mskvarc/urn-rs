@@ -51,6 +51,14 @@ fn the_other_components_of_a_uuid_urn_keep_their_case() {
 }
 
 #[test]
+fn the_form_of_the_assigned_name_leaves_the_other_components_out() {
+    for text in [format!("urn:uuid:{UPPER}?+r"), format!("URN:UUID:{LOWER}?=q#f"), format!("urn:uuid:{UPPER}")] {
+        let urn = Urn::parse(&*text).unwrap();
+        assert_eq!(urn.assigned_name().normalized_for_namespace(), *format!("urn:uuid:{LOWER}"), "{text:?}");
+    }
+}
+
+#[test]
 fn an_nss_that_is_no_uuid_keeps_its_case() {
     for text in [
         "urn:uuid:F81D4FAE7DEC11D0A76500A0C91E6BF6",

@@ -4,8 +4,6 @@
 //! thereof)". [`Urn::normalized`] and [`Urn::equivalent`] hold for every URN and apply no such rule. The methods here
 //! apply the rule of `uuid`, the one namespace they know. RFC 4122 section 3, its registration, says that the hex
 //! digits of a UUID "are output as lower case characters and are case insensitive on input".
-//!
-//! A caller may store the result as a key, so another namespace, or another rule, comes only with a major version.
 
 use alloc::{borrow::Cow, string::String};
 use core::ops::Deref;
@@ -27,12 +25,14 @@ impl<S: Deref<Target = str>> Urn<S> {
     }
 
     /// The normal form under the rules of the namespace: that of [`Urn::normalized`], and for a `uuid` URN the UUID in
-    /// lower case too, after RFC 4122 section 3. No other namespace has a rule here, and the set changes only in a
-    /// major version, so the result can be stored.
+    /// lower case too, after RFC 4122 section 3. No other namespace has a rule here.
     ///
     /// The UUID is the 36-character `8-4-4-4-12` hex form. Any other NSS is no UUID and keeps its case, and so do the
     /// r-, q- and f-components. The length never changes. It borrows the text when it is already normal, and copies it
     /// once otherwise.
+    ///
+    /// The r-, q- and f-components stay in the form. `urn.assigned_name().normalized_for_namespace()` leaves them out,
+    /// so it is the key for a map in which they don't count.
     ///
     /// ```
     /// use urn_rs::Urn;

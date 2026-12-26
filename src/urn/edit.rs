@@ -34,11 +34,8 @@ impl Urn<String> {
     /// ```
     /// use urn_rs::{Parts, Urn, component::Nss, nid};
     ///
-    /// let urn = Urn::compose(Parts::new(
-    ///     nid!("ngsi-ld"),
-    ///     Nss::parse("Building:store001")?,
-    /// ));
-    /// assert_eq!(urn.as_str(), "urn:ngsi-ld:Building:store001");
+    /// let urn = Urn::compose(Parts::new(nid!("isbn"), Nss::parse("0451450523")?));
+    /// assert_eq!(urn.as_str(), "urn:isbn:0451450523");
     /// # Ok::<(), urn_rs::error::SyntaxError>(())
     /// ```
     #[must_use]

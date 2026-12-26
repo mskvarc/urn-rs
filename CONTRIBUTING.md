@@ -8,8 +8,8 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). To
 
 Every review comes back to these, so read them before you write code.
 
-- The crate implements [RFC 8141](https://datatracker.ietf.org/doc/html/rfc8141). A change to how a URN is parsed, compared, normalised or encoded cites the section that justifies it. Where RFC 2141 or another URN library disagrees with RFC 8141, the crate follows RFC 8141, except that it keeps the NID `urn` reserved, as RFC 2141 section 2.1 does.
-- NIDs are checked for syntax only, because the rules of RFC 8141 section 5 govern registration. The lexical-equivalence rules of a namespace are not applied.
+- The crate implements [RFC 8141](https://datatracker.ietf.org/doc/html/rfc8141). A change to how a URN is parsed, compared, normalised or encoded cites the section that justifies it. Where RFC 2141 or another URN library disagrees with RFC 8141, the crate follows RFC 8141.
+- NIDs are checked for syntax only, because the rules of RFC 8141 section 5 govern registration.
 - Every public item is a SemVer commitment.
 - No text makes a parse panic. `Urn::compose` and the setters panic only where the URN would be 4 GiB or longer. `unsafe_code` is denied, and outside the tests `unsafe` appears only in `src/scan/simd/runtime.rs`, which calls the scanner of the CPU, under an `#[expect(unsafe_code, reason = "...")]` and with a `// SAFETY:` comment on each call.
 - The crate is `no_std`, and without `alloc` it still parses, compares and decodes.

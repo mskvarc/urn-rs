@@ -45,6 +45,8 @@ A URN is a name for a resource, such as `urn:isbn:0451450523` for a book. After 
 cargo add urn-rs
 ```
 
+### Parsing URNs
+
 `Urn::parse` borrows the string you give it. Components compare with strings directly, and the NID ignores case, so `urn:EXAMPLE:weather` has the NID `"example"` too.
 
 ```rust
@@ -84,36 +86,34 @@ fn main() -> Result<(), SyntaxError> {
 
 If you have a `String`, `Urn::parse(string.as_str())` borrows it and `Urn::try_from(string)` takes it, and hands it back in the error if it isn't a URN. The accessors borrow from the `Urn`. When a component has to outlive it, call `into_parts()` on a `Urn<&str>`, whose components borrow from the original text.
 
+### Building URNs
+
 `Urn::compose` builds a URN, and the setters replace one component. `encode` escapes whatever the component can't hold.
 
 ```rust
 use urn_rs::{Parts, Urn, component::{Nss, QComponent, QParam}, nid};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let nss = format!("Building:{}", Nss::encode("Novo mesto/7"));
-    let mut urn = Urn::compose(Parts::new(nid!("ngsi-ld"), Nss::parse(&nss)?));
-    assert_eq!(urn, "urn:ngsi-ld:Building:Novo%20mesto%2F7");
+    let nss = format!("report:{}", Nss::encode("sales 2026/7"));
+    let mut urn = Urn::compose(Parts::new(nid!("example"), Nss::parse(&nss)?));
+    assert_eq!(urn, "urn:example:report:sales%202026%2F7");
 
     let query = format!("owner={}", QParam::encode("Smith & Sons"));
     urn.set_q_component(Some(QComponent::parse(&query)?));
-    assert_eq!(urn, "urn:ngsi-ld:Building:Novo%20mesto%2F7?=owner=Smith%20%26%20Sons");
+    assert_eq!(urn, "urn:example:report:sales%202026%2F7?=owner=Smith%20%26%20Sons");
 
-    assert_eq!(urn.nss().decode().into_utf8()?, "Building:Novo mesto/7");
+    assert_eq!(urn.nss().decode().into_utf8()?, "report:sales 2026/7");
     Ok(())
 }
 ```
 
-`Nss::encode` escapes `/` but keeps `:`, which many namespaces split at. If the id above could contain a `:`, replace it with `%3A` after encoding, or it adds another level to the name. `decode()` is an iterator of bytes, because an escape can stand for any byte, and `into_utf8()` checks that they are text.
+`Nss::encode` escapes `/` but keeps `:`, which many namespaces split at. If the text you encode could contain a `:`, replace it with `%3A` after encoding, or it adds another level to the name. `decode()` is an iterator of bytes, because an escape can stand for any byte, and `into_utf8()` checks that they are text.
 
-There are three ways to compare URNs.
+### Comparing URNs
 
-| Comparison | What it compares | Use it for |
-|---|---|---|
-| `a == b` | the text as written | RDF and JSON-LD, which compare a URN used as an IRI as a string |
-| `a.equivalent(&b)` | RFC 8141 section 3.1 equivalence | RFC 8141 resolution, and entity ids after ETSI GS CIM 009 V1.9.1 clause 5.5.1 |
-| `a.assigned_name().normalized()` | the same equivalence, as a value | the key of a map or a database column |
+`==` compares the text as written. `equivalent()` compares two URNs after RFC 8141 section 3.1. It ignores the case of `urn`, of the NID and of the hex digits in an escape, and it ignores the r-, q- and f-components. It doesn't decode escapes, so `urn:example:a~b` and `urn:example:a%7Eb` are different URNs.
 
-Equivalence ignores the case of `urn`, of the NID and of the hex digits in an escape, and it ignores the r-, q- and f-components. It doesn't decode escapes, so `urn:example:a~b` and `urn:example:a%7Eb` are different URNs.
+`assigned_name().normalized()` gives the same equivalence as a value, which you can use as the key of a map. Two URNs are equivalent exactly when these values are equal.
 
 ```rust
 use std::collections::HashSet;
@@ -133,32 +133,55 @@ fn main() -> Result<(), SyntaxError> {
 }
 ```
 
-`normalized()` borrows text that is already normal and copies it otherwise. `Urn::parse_normalized` parses and normalises in one step, and `into_normalized()` changes a `Urn<String>` in place.
+`normalized()` keeps the r-, q- and f-components. It borrows text that is already normal and copies it otherwise. `Urn::parse_normalized` parses and normalises in one step, and `into_normalized()` changes a `Urn<String>` in place.
 
-RFC 8141 lets a namespace add rules of its own. A UUID compares without regard to case, so `normalized_for_namespace()` also writes the UUID of a `urn:uuid:` URN in lower case. It doesn't need the `uuid1` feature.
+### UUIDs
+
+RFC 8141 lets a namespace add rules of its own, and `normalized_for_namespace()` applies the one of `uuid`. A UUID compares without regard to case, so it writes the UUID of a `urn:uuid:` URN in lower case. For every other URN it gives what `normalized()` gives.
 
 ```rust
 use urn_rs::{Urn, error::SyntaxError};
 
 fn main() -> Result<(), SyntaxError> {
-    let urn = Urn::parse("urn:uuid:F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6")?;
-    assert_eq!(urn.normalized_for_namespace(), "urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
+    let urn = Urn::parse("urn:uuid:F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6#f")?;
+    assert_eq!(urn.normalized_for_namespace(), "urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6#f");
+    assert_eq!(urn.assigned_name().normalized_for_namespace(), "urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
     Ok(())
 }
 ```
 
-`uuid` is the only namespace it knows. That changes only in a major version, so you can store the result. `equivalent()` and `normalized()` don't apply the rule.
+The feature `uuid1` adds conversions with the `uuid` crate. `to_uuid()` gives the `Uuid` of a `urn:uuid:` URN and `None` for any other URN, and `Urn::from(uuid)` writes one.
+
+```sh
+cargo add urn-rs --features uuid1
+```
+
+```rust
+use urn_rs::Urn;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let urn = Urn::parse("urn:uuid:F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6")?;
+    let uuid = urn.to_uuid().ok_or("not a UUID")?;
+    assert_eq!(uuid.to_string(), "f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
+    assert_eq!(Urn::from(uuid), "urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
+
+    assert!(Urn::parse("urn:isbn:0451450523")?.to_uuid().is_none());
+    Ok(())
+}
+```
+
+### Literals
 
 `urn!` and `nid!` check a literal at compile time, without a proc macro. A bad one fails the build, and `cargo check` catches it as well. The other components have a `parse_const` that you can call in a constant.
 
 ```rust
 use urn_rs::{Urn, component::Nid, nid, urn};
 
-const STORE: Urn<&str> = urn!("urn:ngsi-ld:Building:store001");
-const NGSI_LD: Nid = nid!("ngsi-ld");
+const BOOK: Urn<&str> = urn!("urn:isbn:0451450523");
+const ISBN: Nid = nid!("isbn");
 
 fn main() {
-    assert_eq!(STORE.nid(), NGSI_LD);
+    assert_eq!(BOOK.nid(), ISBN);
 }
 ```
 
@@ -185,7 +208,7 @@ The default feature is `std`. With default features off, the crate still parses,
 
 ## Scope
 
-`urn-rs` covers the syntax and equivalence of RFC 8141. It doesn't resolve URNs or check a NID against the IANA registry, and apart from the case of a UUID it doesn't know the rules of individual namespaces, so two ISBN URNs that differ only in their hyphens are not equivalent here.
+`urn-rs` covers the syntax and equivalence of RFC 8141, for the URNs of every namespace. The support for UUIDs above is the only code for a single namespace. It doesn't resolve URNs or check a NID against the IANA registry.
 
 NIDs that RFC 8141 section 5 keeps out of registration, such as `X-…`, `urn-0`, two-letter NIDs and `xn--…`, are valid syntax, so they parse. So does the NID `urn`, which RFC 2141 section 2.1 reserved and RFC 8141 does not.
 
