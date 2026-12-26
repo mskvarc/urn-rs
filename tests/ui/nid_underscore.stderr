@@ -12,5 +12,9 @@ note: inside `SyntaxError::abort`
   |
  ::: src/error.rs
   |
+  | impl SyntaxError {
+...
+  |     pub const fn abort(self) -> ! {
+...
   |             Reason::InvalidCharacter { .. } => panic!("invalid URN literal: a character is not allowed where it is"),
   |                                                --------------------------------------------------------------------- in this macro invocation

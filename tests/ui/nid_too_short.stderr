@@ -12,5 +12,9 @@ note: inside `SyntaxError::abort`
   |
  ::: src/error.rs
   |
+  | impl SyntaxError {
+...
+  |     pub const fn abort(self) -> ! {
+...
   |             Reason::NidLength => panic!("invalid URN literal: the NID is not 2 to 32 characters long"),
   |                                  --------------------------------------------------------------------- in this macro invocation

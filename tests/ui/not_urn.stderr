@@ -12,5 +12,9 @@ note: inside `SyntaxError::abort`
   |
  ::: src/error.rs
   |
+  | impl SyntaxError {
+...
+  |     pub const fn abort(self) -> ! {
+  |         match self.reason {
   |             Reason::NotUrn => panic!("invalid URN literal: the scheme is not `urn`"),
   |                               ------------------------------------------------------ in this macro invocation
