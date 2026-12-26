@@ -30,7 +30,7 @@ serde = ["dep:serde"]
 uuid1 = ["dep:uuid"]
 
 [dependencies]
-pct = { version = "5.0.0", default-features = false }
+pct = { version = "5.0.1", default-features = false }
 serde = { version = "1.0.230", optional = true, default-features = false }
 uuid = { version = "1.30.0", optional = true, default-features = false }
 
