@@ -104,6 +104,31 @@ fn normal(text: &[u8]) -> Vec<u8> {
     normal
 }
 
+#[cfg(feature = "alloc")]
+#[test]
+fn an_escape_at_every_place_gets_upper_case_around_the_length_where_pct_takes_over() {
+    // Each head comes with the start of its NSS. The bytes around the escapes are hex digits in lower case too, and
+    // stay.
+    for (head, nss) in [("URN:eX:", 7), ("urn:ex:", 7), ("uRn:e-X:a?+b?=c#", 8)] {
+        for escapes in ["%af", "%aF%c3", "%9f%0A"] {
+            for len in 120..=140 {
+                for at in head.len()..=len - escapes.len() {
+                    let (before, after) = ("f".repeat(at - head.len()), "a".repeat(len - at - escapes.len()));
+                    let text = std::format!("{head}{before}{escapes}{after}");
+                    let (name, rest) = text.split_at(nss);
+                    let expected = [name.to_ascii_lowercase().into_bytes(), normal(rest.as_bytes())].concat();
+                    let urn = Urn::parse(text.as_str()).unwrap();
+                    assert_eq!(urn.normalized().as_str().as_bytes(), expected, "{text}");
+                    assert!(urn.normalized().is_normalized(), "{text}");
+                    let owned: Urn = text.parse().unwrap();
+                    assert_eq!(owned.into_normalized().as_str().as_bytes(), expected, "{text}");
+                    assert_eq!(Urn::parse_normalized(text.as_str()).unwrap().as_str().as_bytes(), expected, "{text}");
+                }
+            }
+        }
+    }
+}
+
 /// Checks `equal_names` on the names with two NSSs of equal length after the same NID in two cases, in both orders,
 /// against their normal forms, and returns what it gives.
 fn escapes_equal(left: &[u8], right: &[u8]) -> bool {
