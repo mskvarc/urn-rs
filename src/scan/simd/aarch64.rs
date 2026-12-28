@@ -149,7 +149,7 @@ pub(crate) fn run(bytes: &[u8], start: usize, class: Class) -> Run {
 
 /// The NEON run kernel from the window at `from`, the first with a `%`.
 #[target_feature(enable = "neon")]
-fn escaped(bytes: &[u8], start: usize, from: usize, class: Class) -> Run {
+pub(crate) fn escaped(bytes: &[u8], start: usize, from: usize, class: Class) -> Run {
     escaped!(
         bytes,
         start,
@@ -236,36 +236,52 @@ pub(crate) fn head(text: Text) -> (u64, u64) {
 #[inline]
 #[target_feature(enable = "neon")]
 pub(crate) fn clear(text: Text) -> bool {
-    let [first, second, third, fourth] = text.found;
-    vminvq_u8(vminq_u8(vminq_u8(first, second), vminq_u8(third, fourth))) != 0
+    least(text.found) != 0
 }
 
-/// A place before which every byte of `bytes`, a text of more than 64 bytes, is in [`PATH`](crate::scan::class::PATH), or
-/// the length where all of them are. The last 64 bytes overlap those before them.
+/// The least byte of `lanes`.
+#[inline]
+#[target_feature(enable = "neon")]
+fn least(lanes: [uint8x16_t; 4]) -> u8 {
+    let [first, second, third, fourth] = lanes;
+    vminvq_u8(vminq_u8(vminq_u8(first, second), vminq_u8(third, fourth)))
+}
+
+/// The place of the first byte of `bytes`, a text of more than 64 bytes, outside [`PATH`](crate::scan::class::PATH), or
+/// the length where there is none. The last 64 bytes overlap those before them.
 #[inline]
 #[target_feature(enable = "neon")]
 pub(crate) fn clean(bytes: &[u8]) -> usize {
     let tables = tables(&WHOLE);
     let (blocks, rest) = bytes.as_chunks::<64>();
     for (index, block) in blocks.iter().enumerate() {
-        if !clear_block(block, tables) {
-            return 64 * index;
+        if let Some(place) = outside(block, tables) {
+            return 64 * index + place;
         }
     }
     match bytes.last_chunk() {
-        Some(block) if !rest.is_empty() && !clear_block(block, tables) => 64 * blocks.len(),
+        Some(block) if !rest.is_empty() => outside(block, tables).map_or(bytes.len(), |place| bytes.len() - 64 + place),
         _ => bytes.len(),
     }
 }
 
-/// Whether every byte of `block` is in [`PATH`](crate::scan::class::PATH), by `tables`, which are those of [`WHOLE`].
+/// The place of the first byte of `block` outside [`PATH`](crate::scan::class::PATH), by `tables`, which are those of
+/// [`WHOLE`].
 #[inline]
 #[target_feature(enable = "neon")]
-fn clear_block(block: &[u8; 64], tables: (uint8x16_t, uint8x16_t)) -> bool {
+fn outside(block: &[u8; 64], tables: (uint8x16_t, uint8x16_t)) -> Option<usize> {
     let [first, second, third, fourth] = quarters(block);
-    let first = vminq_u8(lookup(load(first), tables), lookup(load(second), tables));
-    let second = vminq_u8(lookup(load(third), tables), lookup(load(fourth), tables));
-    vminvq_u8(vminq_u8(first, second)) != 0
+    let found = [
+        lookup(load(first), tables),
+        lookup(load(second), tables),
+        lookup(load(third), tables),
+        lookup(load(fourth), tables),
+    ];
+    if least(found) != 0 {
+        None
+    } else {
+        Some(equal(found, 0).trailing_zeros() as usize)
+    }
 }
 
 /// The [`Marks`] of `text`, whose length is `len`. It moves the overlapping windows apart first: a lookup by the places

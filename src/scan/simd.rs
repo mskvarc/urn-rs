@@ -47,6 +47,8 @@ scanner!(
         head = super::aarch64::head,
         clear = super::aarch64::clear,
         clean = super::aarch64::clean,
+        run = super::aarch64::run,
+        escaped = super::aarch64::escaped,
         marks = super::aarch64::marks,
         nid = super::aarch64::nid,
         marked = inline
@@ -91,6 +93,8 @@ scanner!(
         head = super::x86_64::head,
         clear = super::x86_64::clear,
         clean = super::x86_64::clean,
+        run = super::x86_64::ssse3,
+        escaped = super::x86_64::ssse3_escaped,
         marks = super::x86_64::marks,
         nid = super::x86_64::ssse3_nid,
         marked = apart
@@ -113,6 +117,8 @@ scanner!(
         head = super::x86_64::head256,
         clear = super::x86_64::clear256,
         clean = super::x86_64::clean256,
+        run = super::x86_64::avx2,
+        escaped = super::x86_64::avx2_escaped,
         marks = super::x86_64::marks256,
         nid = super::x86_64::avx2_nid,
         marked = apart

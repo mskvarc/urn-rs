@@ -23,8 +23,9 @@ pub(crate) struct Layout {
     /// From the lowest bit: the end of the NSS, and the end of the r-component, equal to that of the NSS when there is
     /// none, in 32 bits each.
     pub(crate) ends: u64,
-    /// From the lowest bit: the end of the q-component in 32 bits, equal to that of the r-component when there is none,
-    /// the length of the NID in 8, from 2 to 32, and the [`Flags`] in 8.
+    /// From the lowest bit: the [`Flags`] in 8 bits, where one instruction tests each of them, the length of the NID in
+    /// 8, from 2 to 32, and in the upper 32 the end of the q-component, equal to that of the r-component when there is
+    /// none.
     pub(crate) rest: NonZeroU64,
 }
 
@@ -103,7 +104,7 @@ impl Layout {
     /// `nid_len` is from 2 to 32, and the ends come from a text that is not [`too_long`].
     #[inline]
     pub(crate) const fn new(nid_len: usize, nss_end: usize, r_end: usize, q_end: usize, flags: Flags) -> Layout {
-        let rest = position(q_end) as u64 | (nid_len as u64) << 32 | (flags.0 as u64) << 40;
+        let rest = flags.0 as u64 | (nid_len as u64) << 8 | (position(q_end) as u64) << 32;
         Layout {
             ends: position(nss_end) as u64 | (position(r_end) as u64) << 32,
             rest: match NonZeroU64::new(rest) {
@@ -135,10 +136,10 @@ impl Layout {
     }
 
     /// The flags of the normal form.
-    #[expect(clippy::cast_possible_truncation, reason = "the shift leaves the 8 bits of the flags")]
+    #[expect(clippy::cast_possible_truncation, reason = "the flags are the lowest 8 bits")]
     #[inline]
     pub(crate) const fn flags(&self) -> Flags {
-        Flags((self.rest.get() >> 40) as u8)
+        Flags(self.rest.get() as u8)
     }
 
     /// The end of the NSS.
@@ -156,7 +157,7 @@ impl Layout {
     /// The end of the q-component, or of the r-component when there is none.
     #[inline]
     const fn q_end(&self) -> usize {
-        (self.rest.get() & 0xFFFF_FFFF) as usize
+        (self.rest.get() >> 32) as usize
     }
 
     /// This layout with other flags.
@@ -168,7 +169,7 @@ impl Layout {
     /// The length of the NID.
     #[inline]
     pub(crate) const fn nid_len(&self) -> usize {
-        (self.rest.get() >> 32) as usize & 0xFF
+        (self.rest.get() >> 8) as usize & 0xFF
     }
 
     /// The range of the NID.

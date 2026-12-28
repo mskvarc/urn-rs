@@ -28,16 +28,18 @@ macro_rules! run {
 
         let (bytes, start, class, lookup) = ($bytes, $start, $class, $lookup);
         let len = bytes.len();
-        let Some(last_window) = bytes.last_chunk() else {
-            return run_table(bytes, start, class);
+        let mut rest = match bytes.get(start..) {
+            Some(rest) if len >= 16 => rest,
+            _ => return run_table(bytes, start, class),
         };
-        // The end of the run if it is in `window`, which starts at `i`, or the escaped run from there if a `%` comes first
-        // in it.
-        let end_in = |i: usize, window: &[u8; 16]| {
+        // The end of the run if it is in `window`, which starts `left` bytes before the end of the text, or the escaped
+        // run from there if a `%` comes first in it.
+        let end_in = |left: usize, window: &[u8; 16]| {
             let stop = lookup.stops($load(window));
             if stop == 0 {
                 return None;
             }
+            let i = len - left;
             let end = i + (stop.trailing_zeros() / $unit) as usize;
             Some(if bytes.get(end) != Some(&b'%') {
                 Run { end, normal: true }
@@ -45,36 +47,38 @@ macro_rules! run {
                 $escaped(bytes, start, i, class)
             })
         };
-        let (mut i, mut rest) = (start, bytes.get(start..).unwrap_or_default());
         if let Some((window, after)) = rest.split_first_chunk() {
             // Most runs end in their first window, so the blocks of 64 bytes start after it.
-            if let Some(run) = end_in(i, window) {
+            if let Some(run) = end_in(rest.len(), window) {
                 return run;
             }
-            (i, rest) = (i + 16, after);
+            rest = after;
             while let Some((block, after)) = rest.split_first_chunk()
                 && lookup.clear(block)
             {
-                (i, rest) = (i + 64, after);
+                rest = after;
             }
             while let Some((window, after)) = rest.split_first_chunk() {
-                if let Some(run) = end_in(i, window) {
+                if let Some(run) = end_in(rest.len(), window) {
                     return run;
                 }
-                (i, rest) = (i + 16, after);
+                rest = after;
             }
         }
-        if rest.is_empty() {
+        // The last window ends at the end of the text. Its first bytes were in the window before, so its masks shift
+        // them out. With no stop in it, the run ends with the text, and the result does not wait for the mask.
+        let left = rest.len();
+        let Some(window) = bytes.last_chunk() else {
+            return run_table(bytes, start, class);
+        };
+        if left == 0 {
             return Run { end: len, normal: true };
         }
-        // The last window ends at the end of the text. Its first `seen` bytes were in the window before, so its masks
-        // shift them out. With no stop in it, the run ends with the text, and the result does not wait for the mask.
-        let last = len - 16;
-        let seen = (i - last) * $unit;
-        let stop = lookup.stops($load(last_window)) >> seen;
+        let stop = lookup.stops($load(window)) >> ((16 - left) * $unit);
         if stop == 0 {
             return Run { end: len, normal: true };
         }
+        let i = len - left;
         let end = i + (stop.trailing_zeros() / $unit) as usize;
         if bytes.get(end) != Some(&b'%') {
             Run { end, normal: true }
@@ -100,8 +104,9 @@ macro_rules! escaped {
         let (bytes, start, class, lookup) = ($bytes, $start, $class, $lookup);
         let len = bytes.len();
         let mut escapes = Escapes::<$unit>::new();
-        let mut i = $from;
-        let mut rest = bytes.get(i..).unwrap_or_default();
+        let Some(mut rest) = bytes.get($from..) else {
+            return invalid(bytes, start, class);
+        };
         while let Some((window, after)) = rest.split_first_chunk() {
             let chunk = $load(window);
             let stop = lookup.stops(chunk);
@@ -110,23 +115,23 @@ macro_rules! escaped {
                 let (hex, lower) = if pct | escapes.carry != 0 { lookup.digits(chunk) } else { (0, 0) };
                 match escapes.window(stop, pct, hex, lower) {
                     None => return invalid(bytes, start, class),
-                    Some(first) if first < 64 => return escapes.run(i + (first / $unit) as usize),
+                    Some(first) if first < 64 => return escapes.run(len - rest.len() + (first / $unit) as usize),
                     Some(_) => {}
                 }
             }
-            (i, rest) = (i + 16, after);
+            rest = after;
         }
-        if rest.is_empty() {
+        let left = rest.len();
+        if left == 0 {
             return escapes.finish(bytes, start, class);
         }
         // A text below 16 bytes has no window, and runs the table like an invalid escape.
         let Some(window) = bytes.last_chunk() else {
             return invalid(bytes, start, class);
         };
-        let last = len - 16;
-        let seen = (i - last) * $unit;
+        let seen = (16 - left) * $unit;
         let chunk = $load(window);
-        let stop = (lookup.stops(chunk) >> seen) | Escapes::<$unit>::end(len - i);
+        let stop = (lookup.stops(chunk) >> seen) | Escapes::<$unit>::end(left);
         let pct = $percents(chunk) >> seen;
         let (hex, lower) = if pct | escapes.carry != 0 {
             let (hex, lower) = lookup.digits(chunk);
@@ -136,7 +141,7 @@ macro_rules! escaped {
         };
         match escapes.window(stop, pct, hex, lower) {
             None => invalid(bytes, start, class),
-            Some(first) => escapes.run(i + (first / $unit) as usize),
+            Some(first) => escapes.run(len - left + (first / $unit) as usize),
         }
     }};
 }
@@ -153,23 +158,17 @@ macro_rules! nid {
         stops = $stops:expr,
         upper = $upper:expr $(,)?
     ) => {{
-        use crate::scan::{
-            Run,
-            scalar::nid_table,
-            simd::{chunk, escapes::Escapes},
-        };
+        use crate::scan::{Run, scalar::nid_table, simd::escapes::Escapes};
 
         let (bytes, start, stops, upper) = ($bytes, $start, $stops, $upper);
-        let len = bytes.len();
-        let Some(last_window) = bytes.last_chunk() else {
-            return nid_table(bytes, start);
+        let rest = match bytes.get(start..) {
+            Some(rest) if bytes.len() >= 16 && !rest.is_empty() => rest,
+            _ => return nid_table(bytes, start),
         };
-        if start >= len {
-            return nid_table(bytes, start);
-        }
-        let (window, seen, end) = match chunk(bytes, start) {
-            Some(window) => (window, 0, 0),
-            None => (last_window, (start - (len - 16)) * $unit, Escapes::<$unit>::end(len - start)),
+        let (window, seen, end) = match (rest.first_chunk(), bytes.last_chunk()) {
+            (Some(window), _) => (window, 0, 0),
+            (None, Some(window)) => (window, (16 - rest.len()) * $unit, Escapes::<$unit>::end(rest.len())),
+            (None, None) => return nid_table(bytes, start),
         };
         let chunk = $load(window);
         let stop = (stops(chunk) >> seen) | end;
@@ -194,8 +193,9 @@ macro_rules! nid {
 /// - `head`, which gives two masks of the first window from byte 4: of the bytes outside
 ///   [`NID`](crate::scan::class::NID), and of the bytes with the case bit;
 /// - `clear`, whether every byte of the windows is in [`PATH`](crate::scan::class::PATH);
-/// - `clean`, which gives a place before which every byte of a text of more than 64 bytes is in that class, or the length
-///   where all of them are;
+/// - `clean`, which gives the place of the first byte of a text of more than 64 bytes that is not in that class, or its
+///   length;
+/// - `run`, the run kernel, and `escaped`, which it goes on with from a window with a `%`;
 /// - `marks`, which makes the [`Marks`](crate::scan::simd::compact::Marks) of a text of up to 64 bytes;
 /// - `nid`, the NID kernel, for a longer text and for a NID that goes on past the first window;
 /// - `marked`, where the step from the marks stands: `inline` after the test of the class, which hands it what `read`
@@ -209,6 +209,8 @@ macro_rules! whole {
         head = $head:path,
         clear = $clear:path,
         clean = $clean:path,
+        run = $run:path,
+        escaped = $escaped:path,
         marks = $marks:path,
         nid = $nid:path,
         marked = $marked:ident $(,)?
@@ -247,6 +249,7 @@ macro_rules! whole {
 
         /// Whether the escapes of a component of 8 bytes or more have upper-case hex digits, where every byte of it is in
         /// `class` or in a valid escape. It is `None` where one is not, and where a longer text has an escape.
+        #[inline]
         $(#[$function])*
         pub(crate) fn component(bytes: &[u8], class: Class) -> Option<bool> {
             let len = bytes.len();
@@ -278,11 +281,11 @@ macro_rules! whole {
             scan_with(bytes, fault).map(Packed::new)
         }
 
-        /// Scans the components of a URN with the regular scan, as [`components`] does.
+        /// Scans the components of a URN with the regular scan. The bytes of the NSS before `from` are in its class.
         #[inline(never)]
         $(#[$function])*
         fn rest(bytes: &[u8], nid_len: usize, name: Flags, from: usize, fault: &mut SyntaxError) -> Option<Packed> {
-            components(bytes, nid_len, name, from, fault).map(Packed::new)
+            components(bytes, nid_len, name, $run(bytes, from, Class::Path), fault).map(Packed::new)
         }
 
         /// Scans the components of a URN of up to 64 bytes from its marks, and runs the regular scan for the error of
@@ -305,8 +308,7 @@ macro_rules! whole {
         }
 
         /// Scans a text of more than 64 bytes, and one whose NID goes on past the first window. Where every byte is in
-        /// the class of the NSS, that settles it, and otherwise the regular scan goes on where the first other byte may
-        /// be.
+        /// the class of the NSS, that settles it, and otherwise the regular scan goes on at the first other byte.
         #[inline(never)]
         $(#[$function])*
         fn long(bytes: &[u8], fault: &mut SyntaxError) -> Option<Packed> {
@@ -317,11 +319,16 @@ macro_rules! whole {
             if len <= 64 {
                 return marked(bytes, nid_len, name, fault);
             }
-            let from = $clean(bytes);
-            if from == len {
+            let end = $clean(bytes);
+            if end == len {
                 return Some(compact::plain(len, nid_len, name));
             }
-            components(bytes, nid_len, name, from.max(nid_len + 5), fault).map(Packed::new)
+            let nss = if bytes.get(end) == Some(&b'%') {
+                $escaped(bytes, end, end, Class::Path)
+            } else {
+                Run { end, normal: true }
+            };
+            components(bytes, nid_len, name, nss, fault).map(Packed::new)
         }
     };
     (@inline { $inline:expr } { $apart:expr }) => {

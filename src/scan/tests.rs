@@ -20,6 +20,7 @@ use crate::{
         SyntaxError,
     },
     scan::{
+        class::Class,
         parse_f_component,
         parse_f_component_const,
         parse_nss,
@@ -28,8 +29,9 @@ use crate::{
         parse_q_component_const,
         parse_r_component,
         parse_r_component_const,
-        runtime::scan,
+        runtime::{self, scan},
         scan_const,
+        settled,
     },
 };
 use proptest::{
@@ -215,6 +217,18 @@ fn a_parse_keeps_the_text_and_finds_the_flags() {
     assert_eq!(urn.as_str(), "uRn:eXaMpLe:%3d%3a?=aoiwnfuafo");
     assert!(!urn.is_normalized());
     assert!(!urn.nid().is_lowercase());
+}
+
+#[test]
+fn a_component_is_settled_at_once_where_the_run_time_scanner_knows_it() {
+    for class in [Class::Path, Class::Query] {
+        for text in ["abcdefgh", "abcd%2aefgh", "abcdefg?", "abcdefg#"] {
+            assert_eq!(settled(text, class), runtime::component(text.as_bytes(), class), "{text} in {class:?}");
+        }
+        for text in ["", "abcdefg", "/abcdefgh", "?abcdefgh"] {
+            assert_eq!(settled(text, class), None, "{text} in {class:?}");
+        }
+    }
 }
 
 proptest! {

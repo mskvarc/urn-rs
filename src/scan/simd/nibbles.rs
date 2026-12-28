@@ -55,20 +55,15 @@ const fn nibbles(class: u8) -> Nibbles {
     tables
 }
 
-/// The nibble tables of [`Class::Path`].
-const PATH_NIBBLES: Nibbles = nibbles(PATH);
-
-/// The nibble tables of [`Class::Query`].
-const QUERY_NIBBLES: Nibbles = nibbles(QUERY);
+/// The nibble tables of the classes, in the order of [`Class`]. They stand in one array, because LLVM chooses between
+/// two separate tables half by half in general registers on `x86_64`.
+static CLASS_NIBBLES: [Nibbles; 2] = [nibbles(PATH), nibbles(QUERY)];
 
 impl Class {
     /// The nibble tables of the class.
     #[inline]
     pub(crate) const fn nibbles(self) -> &'static Nibbles {
-        match self {
-            Class::Path => &PATH_NIBBLES,
-            Class::Query => &QUERY_NIBBLES,
-        }
+        &CLASS_NIBBLES[self as usize]
     }
 }
 

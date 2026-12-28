@@ -194,22 +194,27 @@ macro_rules! scanner {
             use crate::{
                 error::{Component, Reason, SyntaxError},
                 layout::{Flags, Layout, too_long},
-                scan::{NidEnd, Scanned, class::Class, error, nid, question, scheme, unexpected},
+                scan::{NidEnd, Run, Scanned, class::Class, error, nid, question, scheme, unexpected},
             };
 
             /// Scans the NSS from `start` to `?+`, `?=`, `#` or the end. It must not be empty or start with `/`, and a
-            /// `?` that starts neither `?+` nor `?=` is an error. The bytes before `from` are known to be in
-            /// [`Class::Path`], so the run kernel starts there.
+            /// `?` that starts neither `?+` nor `?=` is an error.
             #[inline]
             $(#[$function])*
-            pub(crate) $($qualifier)* fn nss(bytes: &[u8], start: usize, from: usize, fault: &mut SyntaxError) -> Option<Scanned> {
+            pub(crate) $($qualifier)* fn nss(bytes: &[u8], start: usize, fault: &mut SyntaxError) -> Option<Scanned> {
+                nss_of(bytes, start, $run(bytes, start, Class::Path), fault)
+            }
+
+            /// Scans the NSS from `start`, as [`nss`] does, given what the run kernel finds from there.
+            #[inline]
+            $(#[$function])*
+            $($qualifier)* fn nss_of(bytes: &[u8], start: usize, run: Run, fault: &mut SyntaxError) -> Option<Scanned> {
                 if start == bytes.len() || bytes[start] == b'?' || bytes[start] == b'#' {
                     reject!(fault = error(start, Reason::Empty { component: Component::Nss }));
                 }
                 if bytes[start] == b'/' {
                     reject!(fault = error(start, Reason::LeadingCharacter { character: '/', component: Component::Nss }));
                 }
-                let run = $run(bytes, from, Class::Path);
                 let i = run.end;
                 if i < bytes.len() {
                     match bytes[i] {
@@ -293,19 +298,19 @@ macro_rules! scanner {
             }
 
             /// Scans the components from the NSS on and records the layout of the URN. The NID, `nid_len` bytes long, is
-            /// followed by its `:`, and `name` holds the flags of the scheme and the NID. The bytes from there to `from`
-            /// are known to be in [`Class::Path`].
+            /// followed by its `:`, and `name` holds the flags of the scheme and the NID. `nss` is what the run kernel
+            /// finds from the byte after that `:`.
             #[inline]
             $(#[$function])*
             pub(crate) $($qualifier)* fn components(
                 bytes: &[u8],
                 nid_len: usize,
                 name: Flags,
-                from: usize,
+                nss: Run,
                 fault: &mut SyntaxError,
             ) -> Option<Layout> {
                 let len = bytes.len();
-                let nss = tri!(nss(bytes, nid_len + 5, from, fault));
+                let nss = tri!(nss_of(bytes, nid_len + 5, nss, fault));
                 let mut flags = name.with(Flags::when(nss.normal, Flags::NSS));
                 let mut end = nss.end;
                 let r_end = if question(bytes, end, b'+') {
@@ -349,7 +354,7 @@ macro_rules! scanner {
                     reject!(fault = error(nid.end, Reason::MissingNss));
                 }
                 let name = Flags::when(lowercase, Flags::SCHEME).with(Flags::when(nid.normal, Flags::NID));
-                components(bytes, nid.end - 4, name, nid.end + 1, fault)
+                components(bytes, nid.end - 4, name, $run(bytes, nid.end + 1, Class::Path), fault)
             }
 
             $($($item)*)?
@@ -424,13 +429,13 @@ cfg_if! {
 /// Parses a component alone with `$scan`, whose component is `$component`: the length of the text, then the scan, then
 /// that nothing follows the component's own end. It returns whether the component is in normal form.
 macro_rules! alone {
-    ($text:ident, $component:expr, $scan:path $(, from = $from:literal)?) => {{
+    ($text:ident, $component:expr, $scan:path) => {{
         let bytes = $text.as_bytes();
         if too_long(bytes.len()) {
             return Err(error(0, Reason::TooLong));
         }
         let mut fault = error(0, Reason::NotUrn);
-        match $scan(bytes, 0, $($from,)? &mut fault) {
+        match $scan(bytes, 0, &mut fault) {
             Some(scanned) if scanned.end == bytes.len() => Ok(scanned.normal),
             Some(scanned) => Err(unexpected(bytes, scanned.end, $component)),
             None => Err(fault),
@@ -467,12 +472,12 @@ pub(crate) fn parse_nss(text: &str) -> Result<bool, SyntaxError> {
     if let Some(normal) = settled(text, Class::Path) {
         return Ok(normal);
     }
-    alone!(text, Component::Nss, runtime::nss, from = 0)
+    alone!(text, Component::Nss, runtime::nss)
 }
 
 /// Parses an NSS alone in a constant evaluation, as [`parse_nss`] does at run time.
 pub(crate) const fn parse_nss_const(text: &str) -> Result<bool, SyntaxError> {
-    alone!(text, Component::Nss, constant::nss, from = 0)
+    alone!(text, Component::Nss, constant::nss)
 }
 
 /// Parses an r-component alone. It returns whether its escapes have upper-case hex digits.

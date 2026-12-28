@@ -237,7 +237,7 @@ pub(crate) fn ssse3(bytes: &[u8], start: usize, class: Class) -> Run {
 
 /// The SSSE3 run kernel from the window at `from`, the first with a `%`.
 #[target_feature(enable = "ssse3")]
-fn ssse3_escaped(bytes: &[u8], start: usize, from: usize, class: Class) -> Run {
+pub(crate) fn ssse3_escaped(bytes: &[u8], start: usize, from: usize, class: Class) -> Run {
     escaped!(
         bytes,
         start,
@@ -391,7 +391,7 @@ pub(crate) fn avx2(bytes: &[u8], start: usize, class: Class) -> Run {
 
 /// The AVX2 run kernel from the window at `from`, the first with a `%`.
 #[target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt")]
-fn avx2_escaped(bytes: &[u8], start: usize, from: usize, class: Class) -> Run {
+pub(crate) fn avx2_escaped(bytes: &[u8], start: usize, from: usize, class: Class) -> Run {
     escaped!(
         bytes,
         start,
@@ -480,32 +480,38 @@ pub(crate) fn clear(text: Text) -> bool {
     zeros(_mm_min_epu8(_mm_min_epu8(first, second), _mm_min_epu8(third, fourth))) == 0
 }
 
-/// A place before which every byte of `bytes`, a text of more than 64 bytes, is in [`PATH`](crate::scan::class::PATH), or
-/// the length where all of them are. The last 64 bytes overlap those before them.
+/// The place of the first byte of `bytes`, a text of more than 64 bytes, outside [`PATH`](crate::scan::class::PATH), or
+/// the length where there is none. The last 64 bytes overlap those before them.
 #[inline]
 #[target_feature(enable = "ssse3")]
 pub(crate) fn clean(bytes: &[u8]) -> usize {
     let tables = tables(&WHOLE);
     let (blocks, rest) = bytes.as_chunks::<64>();
     for (index, block) in blocks.iter().enumerate() {
-        if !clear_block(block, tables) {
-            return 64 * index;
+        if let Some(place) = outside(block, tables) {
+            return 64 * index + place;
         }
     }
     match bytes.last_chunk() {
-        Some(block) if !rest.is_empty() && !clear_block(block, tables) => 64 * blocks.len(),
+        Some(block) if !rest.is_empty() => outside(block, tables).map_or(bytes.len(), |place| bytes.len() - 64 + place),
         _ => bytes.len(),
     }
 }
 
-/// Whether every byte of `block` is in [`PATH`](crate::scan::class::PATH), by `tables`, which are those of [`WHOLE`].
+/// The place of the first byte of `block` outside [`PATH`](crate::scan::class::PATH), by `tables`, which are those of
+/// [`WHOLE`].
 #[inline]
 #[target_feature(enable = "ssse3")]
-fn clear_block(block: &[u8; 64], tables: (__m128i, __m128i)) -> bool {
+fn outside(block: &[u8; 64], tables: (__m128i, __m128i)) -> Option<usize> {
     let [first, second, third, fourth] = quarters(block);
-    let first = _mm_min_epu8(lookup(load(first), tables), lookup(load(second), tables));
-    let second = _mm_min_epu8(lookup(load(third), tables), lookup(load(fourth), tables));
-    zeros(_mm_min_epu8(first, second)) == 0
+    let [first, second] = [lookup(load(first), tables), lookup(load(second), tables)];
+    let [third, fourth] = [lookup(load(third), tables), lookup(load(fourth), tables)];
+    if zeros(_mm_min_epu8(_mm_min_epu8(first, second), _mm_min_epu8(third, fourth))) == 0 {
+        return None;
+    }
+    let first = zeros(first) | (zeros(second) << 16);
+    let last = zeros(third) | (zeros(fourth) << 16);
+    Some((first | (last << 32)).trailing_zeros() as usize)
 }
 
 /// Where the bits of the four windows of a text go in its mask.
@@ -651,12 +657,19 @@ fn mask256(lanes: __m256i) -> u64 {
     u64::from(_mm256_movemask_epi8(lanes).cast_unsigned())
 }
 
+/// The mask of the bytes of `lanes` that are zero.
+#[inline]
+#[target_feature(enable = "avx2")]
+fn zeros256(lanes: __m256i) -> u64 {
+    mask256(_mm256_cmpeq_epi8(lanes, _mm256_setzero_si256()))
+}
+
 /// Whether every byte of `text` is in [`PATH`](crate::scan::class::PATH).
 #[inline]
 #[target_feature(enable = "avx2")]
 pub(crate) fn clear256(text: Text256) -> bool {
     let [first, last] = text.found;
-    mask256(_mm256_cmpeq_epi8(_mm256_min_epu8(first, last), _mm256_setzero_si256())) == 0
+    zeros256(_mm256_min_epu8(first, last)) == 0
 }
 
 /// [`clean`] with 256-bit registers.
@@ -666,23 +679,26 @@ pub(crate) fn clean256(bytes: &[u8]) -> usize {
     let tables = widen(tables(&WHOLE));
     let (blocks, rest) = bytes.as_chunks::<64>();
     for (index, block) in blocks.iter().enumerate() {
-        if !clear_block256(block, tables) {
-            return 64 * index;
+        if let Some(place) = outside256(block, tables) {
+            return 64 * index + place;
         }
     }
     match bytes.last_chunk() {
-        Some(block) if !rest.is_empty() && !clear_block256(block, tables) => 64 * blocks.len(),
+        Some(block) if !rest.is_empty() => outside256(block, tables).map_or(bytes.len(), |place| bytes.len() - 64 + place),
         _ => bytes.len(),
     }
 }
 
-/// [`clear_block`] with 256-bit registers, and `tables` in both lanes.
+/// [`outside`] with 256-bit registers, and `tables` in both lanes.
 #[inline]
 #[target_feature(enable = "avx2")]
-fn clear_block256(block: &[u8; 64], tables: (__m256i, __m256i)) -> bool {
-    let [first, second] = halves(block);
-    let found = _mm256_min_epu8(lookup256(first, tables), lookup256(second, tables));
-    mask256(_mm256_cmpeq_epi8(found, _mm256_setzero_si256())) == 0
+fn outside256(block: &[u8; 64], tables: (__m256i, __m256i)) -> Option<usize> {
+    let [first, last] = halves(block);
+    let [first, last] = [lookup256(first, tables), lookup256(last, tables)];
+    if zeros256(_mm256_min_epu8(first, last)) == 0 {
+        return None;
+    }
+    Some((zeros256(first) | (zeros256(last) << 32)).trailing_zeros() as usize)
 }
 
 /// The mask of the bytes of the windows `lanes` that equal `byte`.

@@ -138,6 +138,22 @@ fn every_scan_agrees_on_every_shape_at_every_length() {
 }
 
 #[test]
+fn every_scan_agrees_on_every_shape_in_every_block() {
+    let scanners = scanners();
+    for first in SHAPES {
+        for second in ["", "%4a", "%4A", "%4", "?=q", "?", "#", "\u{1a}"] {
+            for before in (40..=140usize).step_by(5) {
+                for between in [0, 1, 2, 57, 61, 63, 64] {
+                    let text = format!("urn:ex:{}{first}{}{second}", "x".repeat(before), "y".repeat(between));
+                    check(&scanners, text.as_bytes());
+                    check(&scanners, format!("{text}zz").as_bytes());
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn every_scan_agrees_on_every_length_of_the_nid() {
     let scanners = scanners();
     for len in 0..=40usize {

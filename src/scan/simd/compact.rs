@@ -4,7 +4,7 @@
 //! [`PATH`](crate::scan::class::PATH), so one test over the whole text and the end of the NID, which the first window
 //! holds, give the layout. A text of up to 64 bytes that holds another byte has its [`Marks`] made, which say where the
 //! escapes and the delimiters are, and [`marked`] finds the components from them. A longer one goes on with the regular
-//! scan where the first such byte may be.
+//! scan at the first such byte.
 //!
 //! `whole!` in `kernels` puts the parts together for each level. The compact scan accepts nothing but valid URNs, and
 //! the regular scan runs on what it does not accept, so that scan finds every error. The tests check that both give the

@@ -79,8 +79,8 @@ dispatch! {
     /// Whether the escapes of a component of 8 bytes or more have upper-case hex digits, where every byte of it is in
     /// `class` or in a valid escape. It is `None` where that is not so, and where the instance does not know.
     fn component(bytes: &[u8], class: Class) -> Option<bool>;
-    /// Scans an NSS from `start`, whose bytes before `from` are known to be in the class.
-    fn nss(bytes: &[u8], start: usize, from: usize, fault: &mut SyntaxError) -> Option<Scanned>;
+    /// Scans an NSS from `start`.
+    fn nss(bytes: &[u8], start: usize, fault: &mut SyntaxError) -> Option<Scanned>;
     /// Scans an r-component from `start`.
     fn r_component(bytes: &[u8], start: usize, fault: &mut SyntaxError) -> Option<Scanned>;
     /// Scans a q-component from `start`.
