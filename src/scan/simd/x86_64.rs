@@ -4,6 +4,7 @@
 use core::arch::x86_64::{
     __m128i,
     __m256i,
+    _mm_add_epi8,
     _mm_and_si128,
     _mm_cmpeq_epi8,
     _mm_cmpgt_epi8,
@@ -39,7 +40,7 @@ use core::arch::x86_64::{
 
 use crate::scan::{
     Run,
-    class::Class,
+    class::{self, Class, is},
     simd::{
         compact::Marks,
         kernels::{escaped, nid, run},
@@ -259,7 +260,7 @@ pub(crate) fn sse2(bytes: &[u8], start: usize, class: Class) -> Run {
 
 /// The SSE2 run kernel from the window at `from`, the first with a `%`.
 #[target_feature(enable = "sse2")]
-fn sse2_escaped(bytes: &[u8], start: usize, from: usize, class: Class) -> Run {
+pub(crate) fn sse2_escaped(bytes: &[u8], start: usize, from: usize, class: Class) -> Run {
     escaped!(
         bytes,
         start,
@@ -644,6 +645,198 @@ pub(crate) fn marks(text: Text, len: usize) -> Marks {
     };
     Marks {
         outside: equal(text.found, 0, places),
+        percent,
+        question: equal(text.chunks, b'?', places),
+        hex,
+        lower,
+    }
+}
+
+/// The bytes of [`PATH`](crate::scan::class::PATH) that are no letter and not from `&` to `;`.
+const RARE: [u8; 6] = *b"!$=@_~";
+
+/// Whether `byte` is one of `bytes`.
+const fn is_one_of(byte: u8, bytes: &[u8]) -> bool {
+    let mut rest = bytes;
+    while let [first, tail @ ..] = rest {
+        if *first == byte {
+            return true;
+        }
+        rest = tail;
+    }
+    false
+}
+
+// The compares of `common` and `rare` give the class.
+const _: () = {
+    let mut byte: u8 = 0;
+    loop {
+        let compared = byte.is_ascii_alphabetic() || matches!(byte, b'&'..=b';') || is_one_of(byte, &RARE);
+        assert!(is(byte, class::PATH) == compared, "the compares of the SSE2 level give the class");
+        if byte == u8::MAX {
+            break;
+        }
+        byte += 1;
+    }
+};
+
+/// All ones in the bytes of `chunk` from `first` to `last`, two ASCII bytes. The addition takes `last` to the highest
+/// signed byte, where one compare tells the range from all other bytes.
+#[inline]
+#[target_feature(enable = "sse2")]
+fn between(chunk: __m128i, first: u8, last: u8) -> __m128i {
+    let moved = _mm_add_epi8(chunk, _mm_set1_epi8((0x7F - last).cast_signed()));
+    _mm_cmpgt_epi8(moved, _mm_set1_epi8((0x7E - (last - first)).cast_signed()))
+}
+
+/// All ones in the letters of `chunk`.
+#[inline]
+#[target_feature(enable = "sse2")]
+fn letters(chunk: __m128i) -> __m128i {
+    between(_mm_or_si128(chunk, _mm_set1_epi8(0x20)), b'a', b'z')
+}
+
+/// All ones in the letters of `chunk` and in its bytes from `&` to `;`, which hold the digits, `-`, `.`, `/` and `:`.
+/// All of them are in [`PATH`](crate::scan::class::PATH), and most text of a URN has no other byte.
+#[inline]
+#[target_feature(enable = "sse2")]
+fn common(chunk: __m128i) -> __m128i {
+    _mm_or_si128(letters(chunk), between(chunk, b'&', b';'))
+}
+
+/// All ones in the bytes of `chunk` that are in [`RARE`].
+#[inline]
+#[target_feature(enable = "sse2")]
+fn rare(chunk: __m128i) -> __m128i {
+    let mut found = _mm_setzero_si128();
+    for byte in RARE {
+        found = _mm_or_si128(found, _mm_cmpeq_epi8(chunk, _mm_set1_epi8(byte.cast_signed())));
+    }
+    found
+}
+
+/// The windows of a text of 8 to 64 bytes for the SSE2 compact scan, which start where [`windows`] says.
+#[derive(Clone, Copy)]
+pub(crate) struct Compared {
+    /// The bytes of the windows.
+    chunks: [__m128i; 4],
+    /// Their [`common`] bytes.
+    common: [__m128i; 4],
+}
+
+/// Reads the windows of `bytes`, a text of 8 to 64 bytes. All windows of a text below 16 bytes hold it with padding.
+#[inline]
+#[target_feature(enable = "sse2")]
+pub(crate) fn compare(bytes: &[u8]) -> Compared {
+    let chunks = if let Some([first, second, third, fourth]) = windows(bytes) {
+        [load(first), load(second), load(third), load(fourth)]
+    } else {
+        [padding(bytes); 4]
+    };
+    let [first, second, third, fourth] = chunks;
+    Compared {
+        chunks,
+        common: [common(first), common(second), common(third), common(fourth)],
+    }
+}
+
+/// The masks of the first window of `text` that [`head_of`] gives.
+#[inline]
+#[target_feature(enable = "sse2")]
+pub(crate) fn compared_head(text: Compared) -> (u64, u64) {
+    let [chunk, ..] = text.chunks;
+    let hyphens = _mm_cmpeq_epi8(chunk, _mm_set1_epi8(b'-'.cast_signed()));
+    let nid = _mm_or_si128(_mm_or_si128(letters(chunk), between(chunk, b'0', b'9')), hyphens);
+    ((mask(nid) ^ 0xFFFF) >> 4, mask(_mm_slli_epi16::<2>(chunk)) >> 4)
+}
+
+/// Whether all of `lanes` are all ones.
+#[inline]
+#[target_feature(enable = "sse2")]
+fn full(lanes: [__m128i; 4]) -> bool {
+    let [first, second, third, fourth] = lanes;
+    mask(_mm_and_si128(_mm_and_si128(first, second), _mm_and_si128(third, fourth))) == 0xFFFF
+}
+
+/// All ones in the bytes of `chunks` that are in [`PATH`](crate::scan::class::PATH), of which `common` marks the
+/// [`common`] ones.
+#[inline]
+#[target_feature(enable = "sse2")]
+fn in_path(chunks: [__m128i; 4], common: [__m128i; 4]) -> [__m128i; 4] {
+    let [first, second, third, fourth] = chunks;
+    let mut found = [rare(first), rare(second), rare(third), rare(fourth)];
+    for (found, common) in found.iter_mut().zip(common) {
+        *found = _mm_or_si128(*found, common);
+    }
+    found
+}
+
+/// Whether every byte of `text` is in [`PATH`](crate::scan::class::PATH).
+#[inline]
+#[target_feature(enable = "sse2")]
+pub(crate) fn compared_clear(text: Compared) -> bool {
+    full(text.common) || full(in_path(text.chunks, text.common))
+}
+
+/// The place of the first byte of `block` outside [`PATH`](crate::scan::class::PATH).
+#[inline]
+#[target_feature(enable = "sse2")]
+fn compared_outside(block: &[u8; 64]) -> Option<usize> {
+    let [first, second, third, fourth] = quarters(block);
+    let chunks = [load(first), load(second), load(third), load(fourth)];
+    let [first, second, third, fourth] = chunks;
+    let common = [common(first), common(second), common(third), common(fourth)];
+    if full(common) {
+        return None;
+    }
+    let found = in_path(chunks, common);
+    if full(found) {
+        return None;
+    }
+    let [first, second, third, fourth] = found;
+    let first = mask(first) | (mask(second) << 16);
+    let last = mask(third) | (mask(fourth) << 16);
+    Some((first | (last << 32)).trailing_ones() as usize)
+}
+
+/// The place of the first byte of `bytes`, a text of more than 64 bytes, outside [`PATH`](crate::scan::class::PATH), or
+/// the length where there is none. The last 64 bytes overlap those before them.
+#[inline]
+#[target_feature(enable = "sse2")]
+pub(crate) fn compared_clean(bytes: &[u8]) -> usize {
+    let (blocks, rest) = bytes.as_chunks::<64>();
+    for (index, block) in blocks.iter().enumerate() {
+        if let Some(place) = compared_outside(block) {
+            return 64 * index + place;
+        }
+    }
+    match bytes.last_chunk() {
+        Some(block) if !rest.is_empty() => compared_outside(block).map_or(bytes.len(), |place| bytes.len() - 64 + place),
+        _ => bytes.len(),
+    }
+}
+
+/// The [`Marks`] of `text`, whose length is `len`.
+#[inline]
+#[target_feature(enable = "sse2")]
+pub(crate) fn compared_marks(text: Compared, len: usize) -> Marks {
+    let places = Places::new(len);
+    let percent = equal(text.chunks, b'%', places);
+    let (hex, lower) = if percent == 0 {
+        (0, 0)
+    } else {
+        let [first, second, third, fourth] = text.chunks;
+        let of = |chunk| (between(chunk, b'0', b'9'), between(chunk, b'A', b'F'), between(chunk, b'a', b'f'));
+        let [first, second, third, fourth] = [of(first), of(second), of(third), of(fourth)];
+        let hex = |(digit, upper, lower)| _mm_or_si128(_mm_or_si128(digit, upper), lower);
+        (
+            joined([hex(first), hex(second), hex(third), hex(fourth)], places),
+            joined([first.2, second.2, third.2, fourth.2], places),
+        )
+    };
+    let inside = joined(in_path(text.chunks, text.common), places);
+    Marks {
+        outside: !inside & (u64::MAX >> (64 - len)),
         percent,
         question: equal(text.chunks, b'?', places),
         hex,

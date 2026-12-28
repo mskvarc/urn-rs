@@ -195,18 +195,19 @@ pub(crate) mod host {
         levels().into_iter().map(scanner).collect()
     }
 
-    /// The tests of a component alone of the levels the host has, by name. That of SSE2 knows nothing.
+    /// The tests of a component alone of the levels the host has, by name.
     pub(crate) fn components() -> Vec<ComponentKernel> {
-        let component = |level| -> Option<ComponentKernel> {
+        let component = |level| -> ComponentKernel {
             match level {
-                Level::Sse2 => None,
                 // SAFETY: `levels()` holds a level only where the host has its features.
-                Level::Ssse3 => Some(("ssse3", |bytes, class| unsafe { ssse3::component(bytes, class) })),
+                Level::Sse2 => ("sse2", |bytes, class| unsafe { sse2::component(bytes, class) }),
                 // SAFETY: as above.
-                Level::Avx2 => Some(("avx2", |bytes, class| unsafe { avx2::component(bytes, class) })),
+                Level::Ssse3 => ("ssse3", |bytes, class| unsafe { ssse3::component(bytes, class) }),
+                // SAFETY: as above.
+                Level::Avx2 => ("avx2", |bytes, class| unsafe { avx2::component(bytes, class) }),
             }
         };
-        levels().into_iter().filter_map(component).collect()
+        levels().into_iter().map(component).collect()
     }
 
     #[test]

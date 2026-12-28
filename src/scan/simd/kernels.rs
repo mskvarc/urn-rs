@@ -188,8 +188,8 @@ macro_rules! nid {
 /// `fn`. The rest is what differs between the levels:
 ///
 /// - `unit`, the mask bits per byte of `head`;
-/// - `read`, which loads the windows of a text and looks their bytes up in
-///   [`WHOLE`](crate::scan::simd::nibbles::WHOLE);
+/// - `read`, which loads the windows of a text and classifies their bytes, by a lookup in
+///   [`WHOLE`](crate::scan::simd::nibbles::WHOLE) or by compares;
 /// - `head`, which gives two masks of the first window from byte 4: of the bytes outside
 ///   [`NID`](crate::scan::class::NID), and of the bytes with the case bit;
 /// - `clear`, whether every byte of the windows is in [`PATH`](crate::scan::class::PATH);

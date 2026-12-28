@@ -64,17 +64,19 @@ scanner!(
     nid = super::x86_64::sse2_nid,
     run = super::x86_64::sse2;
 
-    /// Scans a whole URN and records its layout, or writes the error to `fault`.
-    #[target_feature(enable = "sse2")]
-    pub(crate) fn whole(bytes: &[u8], fault: &mut SyntaxError) -> Option<super::compact::Packed> {
-        scan_with(bytes, fault).map(super::compact::Packed::new)
-    }
-
-    /// Whether the escapes of a component have upper-case hex digits, which this instance does not know.
-    #[target_feature(enable = "sse2")]
-    pub(crate) const fn component(_bytes: &[u8], _class: Class) -> Option<bool> {
-        None
-    }
+    super::kernels::whole!(
+        [#[target_feature(enable = "sse2")]],
+        unit = 1,
+        read = super::x86_64::compare,
+        head = super::x86_64::compared_head,
+        clear = super::x86_64::compared_clear,
+        clean = super::x86_64::compared_clean,
+        run = super::x86_64::sse2,
+        escaped = super::x86_64::sse2_escaped,
+        marks = super::x86_64::compared_marks,
+        nid = super::x86_64::sse2_nid,
+        marked = apart
+    );
 );
 
 scanner!(
