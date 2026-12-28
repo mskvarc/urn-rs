@@ -11,7 +11,11 @@
 use crate::scan::simd::neon;
 #[cfg(target_arch = "x86_64")]
 use crate::scan::simd::{avx2, level::Level, sse2, ssse3};
-use crate::{error::SyntaxError, layout::Layout, scan::Scanned};
+use crate::{
+    error::{Reason, SyntaxError},
+    layout::Layout,
+    scan::{Scanned, class::Class, simd::compact::Packed},
+};
 
 // `scan.rs` builds this module on `aarch64` only with NEON and on `x86_64` only with SSE2. The calls below rely on it.
 #[cfg(target_arch = "aarch64")]
@@ -58,15 +62,29 @@ macro_rules! dispatch {
     };
 }
 
+/// Scans a whole URN and records its layout.
+#[inline]
+pub(crate) fn scan(bytes: &[u8]) -> Result<Layout, SyntaxError> {
+    let mut fault = SyntaxError::new(0, Reason::NotUrn);
+    match whole(bytes, &mut fault) {
+        Some(packed) => Ok(packed.layout()),
+        None => Err(fault),
+    }
+}
+
 dispatch! {
-    /// Scans a whole URN and records its layout.
-    fn scan(bytes: &[u8]) -> Result<Layout, SyntaxError>;
-    /// Scans an NSS from `start`.
-    fn nss(bytes: &[u8], start: usize) -> Result<Scanned, SyntaxError>;
+    /// Scans a whole URN and records its layout, or writes the error to `fault`, which the caller sets to
+    /// [`Reason::NotUrn`].
+    fn whole(bytes: &[u8], fault: &mut SyntaxError) -> Option<Packed>;
+    /// Whether the escapes of a component of 8 bytes or more have upper-case hex digits, where every byte of it is in
+    /// `class` or in a valid escape. It is `None` where that is not so, and where the instance does not know.
+    fn component(bytes: &[u8], class: Class) -> Option<bool>;
+    /// Scans an NSS from `start`, whose bytes before `from` are known to be in the class.
+    fn nss(bytes: &[u8], start: usize, from: usize, fault: &mut SyntaxError) -> Option<Scanned>;
     /// Scans an r-component from `start`.
-    fn r_component(bytes: &[u8], start: usize) -> Result<Scanned, SyntaxError>;
+    fn r_component(bytes: &[u8], start: usize, fault: &mut SyntaxError) -> Option<Scanned>;
     /// Scans a q-component from `start`.
-    fn q_component(bytes: &[u8], start: usize) -> Result<Scanned, SyntaxError>;
+    fn q_component(bytes: &[u8], start: usize, fault: &mut SyntaxError) -> Option<Scanned>;
     /// Scans an f-component from `start`.
-    fn f_component(bytes: &[u8], start: usize) -> Result<Scanned, SyntaxError>;
+    fn f_component(bytes: &[u8], start: usize, fault: &mut SyntaxError) -> Option<Scanned>;
 }

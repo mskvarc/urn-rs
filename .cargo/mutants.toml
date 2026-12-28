@@ -18,12 +18,7 @@ exclude_re = [
     'replace < with <= in unexpected$',
     # The bits of the two halves never overlap.
     'replace \| with \^ in char_at$',
-    # Four bytes earlier, the run starts in the component before or at its delimiter, at bytes that it skips as well.
-    'compact\.rs:96:34: replace \+ with - in scan$',
-    'compact\.rs:104:32: replace \+ with - in scan$',
     # These loops or iterators never end.
     'replace \+= with \*= in char_at$',
-    'compact\.rs:50:29: replace \+ with - in run$',
-    'compact\.rs:53:29: replace \+ with [-*] in run$',
     "replace <impl Iterator for Decode<'_>>::next -> Option<u8> with Some\\([01]\\)$",
 ]

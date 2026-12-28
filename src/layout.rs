@@ -3,7 +3,7 @@
 //! A [`Layout`] holds the ends of the components and one flag byte. Every range of a URN's text comes from here, from
 //! positions the scan or a constructor checked, so a slice of the text by such a range is always in bounds.
 
-use core::ops::Range;
+use core::{num::NonZeroU64, ops::Range};
 
 /// Whether a text of `len` bytes is too long for a [`Layout`], whose positions are `u32`. The scan rejects such text
 /// before it records any position. The compare runs on `u64`, where a 32-bit `usize` cannot pass the bound.
@@ -16,18 +16,16 @@ pub(crate) const fn too_long(len: usize) -> bool {
 /// The NID starts at byte 4, after `urn:`, and the NSS one byte after the NID. An r-component exists when
 /// `r_end > nss_end`, and starts 2 bytes after `nss_end`, after `?+`. A q-component exists when `q_end > r_end`, and
 /// starts after `?=`. An f-component exists when `q_end` is less than the length, and starts after `#`.
+///
+/// The second word is never zero, so an `Option` of a `Layout` is two words as well.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Layout {
-    /// The end of the NSS.
-    nss_end: u32,
-    /// The end of the r-component, equal to `nss_end` when there is none.
-    r_end: u32,
-    /// The end of the q-component, equal to `r_end` when there is none.
-    q_end: u32,
-    /// The length of the NID, from 2 to 32.
-    nid_len: u8,
-    /// One bit per part of the URN that is already in normal form.
-    flags: Flags,
+    /// From the lowest bit: the end of the NSS, and the end of the r-component, equal to that of the NSS when there is
+    /// none, in 32 bits each.
+    pub(crate) ends: u64,
+    /// From the lowest bit: the end of the q-component in 32 bits, equal to that of the r-component when there is none,
+    /// the length of the NID in 8, from 2 to 32, and the [`Flags`] in 8.
+    pub(crate) rest: NonZeroU64,
 }
 
 /// One bit per part of a URN, set when that part is already in RFC 8141 normal form: `urn` and the NID in lower case,
@@ -50,15 +48,19 @@ impl Flags {
     pub(crate) const F: Flags = Flags(1 << 5);
     /// `urn:`, the NID and the NSS are in normal form.
     pub(crate) const ASSIGNED_NAME_NORMAL: Flags = Flags::SCHEME.with(Flags::NID).with(Flags::NSS);
+    /// The NSS and the components after it are in normal form.
+    pub(crate) const COMPONENTS: Flags = Flags::NSS.with(Flags::R).with(Flags::Q).with(Flags::F);
     /// The whole text is in normal form.
-    pub(crate) const NORMAL: Flags = Flags::ASSIGNED_NAME_NORMAL.with(Flags::R).with(Flags::Q).with(Flags::F);
+    pub(crate) const NORMAL: Flags = Flags::SCHEME.with(Flags::NID).with(Flags::COMPONENTS);
 
-    /// The flag `flag` when `normal` holds, and no flag otherwise.
+    /// `flag`, one of the six above, when `normal` holds, and no flag otherwise.
+    #[inline]
     pub(crate) const fn when(normal: bool, flag: Flags) -> Flags {
-        if normal { flag } else { Flags(0) }
+        Flags((normal as u8) << flag.0.trailing_zeros())
     }
 
     /// The flags of both.
+    #[inline]
     pub(crate) const fn with(self, other: Flags) -> Flags {
         Flags(self.0 | other.0)
     }
@@ -70,6 +72,7 @@ impl Flags {
     }
 
     /// Whether every flag of `flag` is set.
+    #[inline]
     pub(crate) const fn has(self, flag: Flags) -> bool {
         self.0 & flag.0 == flag.0
     }
@@ -99,15 +102,16 @@ pub(crate) const fn position(index: usize) -> u32 {
 impl Layout {
     /// The layout of a URN whose NID is `nid_len` bytes long, with the given component ends and flags.
     ///
-    /// `nid_len` is at most 32, and the ends come from a text that is not [`too_long`].
-    #[expect(clippy::cast_possible_truncation, reason = "a NID is at most 32 bytes long")]
+    /// `nid_len` is from 2 to 32, and the ends come from a text that is not [`too_long`].
+    #[inline]
     pub(crate) const fn new(nid_len: usize, nss_end: usize, r_end: usize, q_end: usize, flags: Flags) -> Layout {
+        let rest = position(q_end) as u64 | (nid_len as u64) << 32 | (flags.0 as u64) << 40;
         Layout {
-            nss_end: position(nss_end),
-            r_end: position(r_end),
-            q_end: position(q_end),
-            nid_len: nid_len as u8,
-            flags,
+            ends: position(nss_end) as u64 | (position(r_end) as u64) << 32,
+            rest: match NonZeroU64::new(rest) {
+                Some(rest) => rest,
+                None => NonZeroU64::MIN,
+            },
         }
     }
 
@@ -133,89 +137,109 @@ impl Layout {
     }
 
     /// The flags of the normal form.
+    #[expect(clippy::cast_possible_truncation, reason = "the shift leaves the 8 bits of the flags")]
+    #[inline]
     pub(crate) const fn flags(&self) -> Flags {
-        self.flags
+        Flags((self.rest.get() >> 40) as u8)
+    }
+
+    /// The end of the NSS.
+    #[inline]
+    const fn nss_end(&self) -> usize {
+        (self.ends & 0xFFFF_FFFF) as usize
+    }
+
+    /// The end of the r-component, or of the NSS when there is none.
+    #[inline]
+    const fn r_end(&self) -> usize {
+        (self.ends >> 32) as usize
+    }
+
+    /// The end of the q-component, or of the r-component when there is none.
+    #[inline]
+    const fn q_end(&self) -> usize {
+        (self.rest.get() & 0xFFFF_FFFF) as usize
     }
 
     /// This layout with other flags.
     #[cfg(feature = "alloc")]
     pub(crate) const fn with_flags(self, flags: Flags) -> Layout {
-        Layout { flags, ..self }
+        Layout::new(self.nid_len(), self.nss_end(), self.r_end(), self.q_end(), flags)
     }
 
     /// The length of the NID.
+    #[inline]
     pub(crate) const fn nid_len(&self) -> usize {
-        self.nid_len as usize
+        (self.rest.get() >> 32) as usize & 0xFF
     }
 
     /// The range of the NID.
+    #[inline]
     pub(crate) const fn nid(&self) -> Range<usize> {
         4..4 + self.nid_len()
     }
 
     /// The range of the NSS.
+    #[inline]
     pub(crate) const fn nss(&self) -> Range<usize> {
-        5 + self.nid_len()..self.nss_end as usize
+        5 + self.nid_len()..self.nss_end()
     }
 
     /// The length of `urn:NID:NSS`, the assigned name.
+    #[inline]
     pub(crate) const fn assigned_name_len(&self) -> usize {
-        self.nss_end as usize
+        self.nss_end()
     }
 
     /// The range of the r-component, if there is one.
+    #[inline]
     pub(crate) const fn r_component(&self) -> Option<Range<usize>> {
-        if self.r_end > self.nss_end {
-            Some(self.nss_end as usize + 2..self.r_end as usize)
+        if self.r_end() > self.nss_end() {
+            Some(self.nss_end() + 2..self.r_end())
         } else {
             None
         }
     }
 
     /// The range of the q-component, if there is one.
+    #[inline]
     pub(crate) const fn q_component(&self) -> Option<Range<usize>> {
-        if self.q_end > self.r_end {
-            Some(self.r_end as usize + 2..self.q_end as usize)
+        if self.q_end() > self.r_end() {
+            Some(self.r_end() + 2..self.q_end())
         } else {
             None
         }
     }
 
     /// The range of the f-component in a text of `len` bytes, if there is one.
+    #[inline]
     pub(crate) const fn f_component(&self, len: usize) -> Option<Range<usize>> {
-        if (self.q_end as usize) < len {
-            Some(self.q_end as usize + 1..len)
-        } else {
-            None
-        }
+        if self.q_end() < len { Some(self.q_end() + 1..len) } else { None }
     }
 
     /// The range that the r-component and its `?+` take, empty at its place when there is none.
     #[cfg(feature = "alloc")]
     pub(crate) const fn r_span(&self) -> Range<usize> {
-        self.nss_end as usize..self.r_end as usize
+        self.nss_end()..self.r_end()
     }
 
     /// The range that the q-component and its `?=` take, empty at its place when there is none.
     #[cfg(feature = "alloc")]
     pub(crate) const fn q_span(&self) -> Range<usize> {
-        self.r_end as usize..self.q_end as usize
+        self.r_end()..self.q_end()
     }
 
     /// The range that the f-component and its `#` take in a text of `len` bytes, empty when there is none.
     #[cfg(feature = "alloc")]
     pub(crate) const fn f_span(&self, len: usize) -> Range<usize> {
-        self.q_end as usize..len
+        self.q_end()..len
     }
 
     /// The layout of the assigned name alone, `urn:NID:NSS`.
+    #[inline]
     pub(crate) const fn assigned_name(&self) -> Layout {
-        Layout {
-            r_end: self.nss_end,
-            q_end: self.nss_end,
-            flags: self.flags.with(Flags::R).with(Flags::Q).with(Flags::F),
-            ..*self
-        }
+        let (end, flags) = (self.nss_end(), self.flags().with(Flags::R).with(Flags::Q).with(Flags::F));
+        Layout::new(self.nid_len(), end, end, end, flags)
     }
 }
 

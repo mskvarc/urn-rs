@@ -1,10 +1,11 @@
 //! The SIMD kernels and the scanner instances that run them, on little-endian `aarch64` with NEON and on `x86_64` with
 //! SSE2.
 //!
-//! The kernels are safe `#[target_feature]` functions that load their bytes with safe `u64` reads. The scanner
-//! instances below call them, and only [`runtime`], which calls the instances, holds `unsafe` code. Every kernel
-//! returns what the table gives: a run kernel what [`run_table`](crate::scan::scalar::run_table) returns, a NID kernel
-//! what [`nid_table`](crate::scan::scalar::nid_table) returns, and a mask kernel the bits of the class table. Other
+//! The kernels are safe `#[target_feature]` functions, which the scanner instances below call. They load from arrays that
+//! checked slicing takes out of the text, so no load can leave it, and only [`runtime`], which calls the instances, holds
+//! `unsafe` code. Every kernel returns what the table gives: a run kernel what
+//! [`run_table`](crate::scan::scalar::run_table) returns, a NID kernel what
+//! [`nid_table`](crate::scan::scalar::nid_table) returns, and a compact scan the layout of the regular scan. Other
 //! targets, such as the soft-float `x86_64-unknown-none` and big-endian `aarch64`, Miri and `--cfg urn_rs_scalar` run
 //! the `const` scanner, whose wide kernel is SWAR.
 //!
@@ -36,9 +37,20 @@ scanner!(
     mod neon,
     [],
     [#[target_feature(enable = "neon")]],
-    masks = super::aarch64::masks,
     nid = super::aarch64::nid,
-    run = super::aarch64::run
+    run = super::aarch64::run;
+
+    super::kernels::whole!(
+        [#[target_feature(enable = "neon")]],
+        unit = 4,
+        read = super::aarch64::read,
+        head = super::aarch64::head,
+        clear = super::aarch64::clear,
+        clean = super::aarch64::clean,
+        marks = super::aarch64::marks,
+        nid = super::aarch64::nid,
+        marked = inline
+    );
 );
 
 scanner!(
@@ -48,7 +60,19 @@ scanner!(
     [],
     [#[target_feature(enable = "sse2")]],
     nid = super::x86_64::sse2_nid,
-    run = super::x86_64::sse2
+    run = super::x86_64::sse2;
+
+    /// Scans a whole URN and records its layout, or writes the error to `fault`.
+    #[target_feature(enable = "sse2")]
+    pub(crate) fn whole(bytes: &[u8], fault: &mut SyntaxError) -> Option<super::compact::Packed> {
+        scan_with(bytes, fault).map(super::compact::Packed::new)
+    }
+
+    /// Whether the escapes of a component have upper-case hex digits, which this instance does not know.
+    #[target_feature(enable = "sse2")]
+    pub(crate) const fn component(_bytes: &[u8], _class: Class) -> Option<bool> {
+        None
+    }
 );
 
 scanner!(
@@ -57,9 +81,20 @@ scanner!(
     mod ssse3,
     [],
     [#[target_feature(enable = "ssse3")]],
-    masks = super::x86_64::masks,
     nid = super::x86_64::ssse3_nid,
-    run = super::x86_64::ssse3
+    run = super::x86_64::ssse3;
+
+    super::kernels::whole!(
+        [#[target_feature(enable = "ssse3")]],
+        unit = 1,
+        read = super::x86_64::read,
+        head = super::x86_64::head,
+        clear = super::x86_64::clear,
+        clean = super::x86_64::clean,
+        marks = super::x86_64::marks,
+        nid = super::x86_64::ssse3_nid,
+        marked = apart
+    );
 );
 
 scanner!(
@@ -68,43 +103,77 @@ scanner!(
     mod avx2,
     [],
     [#[target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt")]],
-    masks = super::x86_64::masks256,
     nid = super::x86_64::avx2_nid,
-    run = super::x86_64::avx2
+    run = super::x86_64::avx2;
+
+    super::kernels::whole!(
+        [#[target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt")]],
+        unit = 1,
+        read = super::x86_64::read256,
+        head = super::x86_64::head256,
+        clear = super::x86_64::clear256,
+        clean = super::x86_64::clean256,
+        marks = super::x86_64::marks256,
+        nid = super::x86_64::avx2_nid,
+        marked = apart
+    );
 );
 
-/// The masks of a whole text of at most 64 bytes, one bit per byte, the first byte lowest. The bits past the end of
-/// the text are zero. A mask kernel makes them for the compact scan.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Masks {
-    /// The bytes of [`NID`](crate::scan::class::NID).
-    pub(crate) nid: u64,
-    /// The upper-case letters.
-    pub(crate) upper: u64,
-    /// The bytes of [`PATH`](crate::scan::class::PATH).
-    pub(crate) path: u64,
+/// The `N` bytes of `bytes` from `at`, or `None` where they pass the end.
+#[inline]
+pub(crate) fn chunk<const N: usize>(bytes: &[u8], at: usize) -> Option<&[u8; N]> {
+    bytes.get(at..)?.first_chunk()
 }
 
-/// Where the four windows of 16 bytes of a text of 16 to 64 bytes start: at 0, 16, 32 and 48, or, for a window that
-/// would pass the end, where the 16 bytes that end the text start. Windows overlap in a text below 64 bytes, and their
-/// masks agree where they do, so the masks of the text need no padding past its end.
+/// The two halves of a window, as little-endian words.
 #[inline]
-pub(crate) fn windows(len: usize) -> [usize; 4] {
-    [0, 1, 2, 3].map(|window| (16 * window).min(len - 16))
+#[expect(clippy::cast_possible_truncation, reason = "each half of the number is a word")]
+pub(crate) const fn words(window: &[u8; 16]) -> [u64; 2] {
+    let window = u128::from_le_bytes(*window);
+    [window as u64, (window >> 64) as u64]
 }
 
-/// The mask of a text of 16 to 64 bytes from the 16-bit masks of its windows, which start at `at`.
+/// The four windows of 16 bytes in a block of 64.
 #[inline]
-pub(crate) const fn join(masks: [u64; 4], at: [usize; 4]) -> u64 {
-    (masks[0] << at[0]) | (masks[1] << at[1]) | (masks[2] << at[2]) | (masks[3] << at[3])
+pub(crate) const fn quarters(block: &[u8; 64]) -> [&[u8; 16]; 4] {
+    match block.as_chunks().0 {
+        [first, second, third, fourth] => [first, second, third, fourth],
+        _ => [&[0; 16]; 4],
+    }
 }
 
-/// The two halves of the 16 bytes of `bytes` from `at`, as little-endian words. Every caller has checked that they
-/// exist.
+/// Where the four windows of 16 bytes start that the compact scan reads of a text of up to 64 bytes: at 0, at 16 or
+/// where the last 16 bytes start, 32 bytes before the end, and 16 bytes before the end. They cover the text and overlap
+/// below 64 bytes, and no window passes either end of a text of 16 bytes or more. Below 32 bytes the third window is the
+/// first again, and below 16 bytes every window starts at 0.
 #[inline]
-pub(crate) fn halves(bytes: &[u8], at: usize) -> (u64, u64) {
-    let word = |from: usize| bytes.get(from..from + 8).and_then(|chunk| chunk.try_into().ok()).map_or(0, u64::from_le_bytes);
-    (word(at), word(at + 8))
+pub(crate) const fn starts(len: usize) -> [usize; 4] {
+    let last = len.saturating_sub(16);
+    [0, if last < 16 { last } else { 16 }, last.saturating_sub(16), last]
+}
+
+/// The windows of a text of 16 to 64 bytes, which start where [`starts`] says, or `None` for a shorter text.
+#[inline]
+pub(crate) fn windows(bytes: &[u8]) -> Option<[&[u8; 16]; 4]> {
+    let [_, second, third, _] = starts(bytes.len());
+    Some([bytes.first_chunk()?, chunk(bytes, second)?, chunk(bytes, third)?, bytes.last_chunk()?])
+}
+
+/// The byte that [`padded`] writes after the text. It is in [`PATH`](crate::scan::class::PATH) and not in
+/// [`NID`](crate::scan::class::NID), and is no hex digit, so it ends a NID and changes no other answer.
+const PADDING: u8 = b'~';
+
+/// A text of 8 to 15 bytes and [`PADDING`] up to 16, as two little-endian words. The bytes from the eighth on come from
+/// the last 8 bytes of the text, with those before them shifted out.
+#[inline]
+pub(crate) const fn padded(bytes: &[u8]) -> [u64; 2] {
+    let (Some(first), Some(last)) = (bytes.first_chunk(), bytes.last_chunk()) else {
+        return [u64::from_le_bytes([PADDING; 8]); 2];
+    };
+    let rest = 8 * (bytes.len() & 7);
+    // The shift is 64 when the text has 8 bytes, so it takes two steps.
+    let after = u64::from_le_bytes(*last) >> (56 - rest) >> 8;
+    [u64::from_le_bytes(*first), after | (u64::from_le_bytes([PADDING; 8]) << rest)]
 }
 
 #[cfg(test)]

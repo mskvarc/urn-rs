@@ -6,27 +6,33 @@ use core::arch::x86_64::{
     __m256i,
     _mm_and_si128,
     _mm_cmpeq_epi8,
+    _mm_cmpgt_epi8,
     _mm_cmplt_epi8,
     _mm_max_epu8,
+    _mm_min_epu8,
     _mm_movemask_epi8,
     _mm_or_si128,
     _mm_set_epi64x,
     _mm_set1_epi8,
     _mm_setzero_si128,
     _mm_shuffle_epi8,
+    _mm_slli_epi16,
     _mm_srli_epi16,
     _mm_sub_epi8,
     _mm256_and_si256,
     _mm256_broadcastsi128_si256,
     _mm256_castsi128_si256,
+    _mm256_castsi256_si128,
     _mm256_cmpeq_epi8,
+    _mm256_cmpgt_epi8,
     _mm256_inserti128_si256,
+    _mm256_min_epu8,
     _mm256_movemask_epi8,
     _mm256_or_si256,
-    _mm256_set_epi64x,
     _mm256_set1_epi8,
     _mm256_setzero_si256,
     _mm256_shuffle_epi8,
+    _mm256_slli_epi16,
     _mm256_srli_epi16,
     _mm256_testz_si256,
 };
@@ -35,20 +41,22 @@ use crate::scan::{
     Run,
     class::Class,
     simd::{
-        Masks,
-        halves,
-        join,
+        compact::Marks,
         kernels::{escaped, nid, run},
-        nibbles::{DIGITS, HEX_DIGIT, LOWER_DIGIT, NID_CASE, Nibbles, UPPER},
+        nibbles::{DIGITS, HEX_DIGIT, IN_NID, LOWER_DIGIT, NID_CASE, Nibbles, UPPER, WHOLE},
+        padded,
+        quarters,
+        starts,
         windows,
+        words,
     },
 };
 
-/// The 16 bytes from `at`, from two safe `u64` reads.
+/// The 16 bytes of `window`, from two words.
 #[inline]
 #[target_feature(enable = "sse2")]
-fn load(bytes: &[u8], at: usize) -> __m128i {
-    let (low, high) = halves(bytes, at);
+fn load(window: &[u8; 16]) -> __m128i {
+    let [low, high] = words(window);
     _mm_set_epi64x(high.cast_signed(), low.cast_signed())
 }
 
@@ -89,12 +97,13 @@ fn percents(chunk: __m128i) -> u64 {
     mask(_mm_cmpeq_epi8(chunk, _mm_set1_epi8(b'%'.cast_signed())))
 }
 
-/// The nibble lookup of `chunk` in `tables`.
+/// The nibble lookup of `chunk` in `tables`. `pshufb` reads the low nibble of a byte below 0x80 and gives zero for the
+/// others, which no table holds either, so the low nibbles need no mask.
 #[inline]
 #[target_feature(enable = "ssse3")]
 fn lookup(chunk: __m128i, tables: (__m128i, __m128i)) -> __m128i {
     let nibble = _mm_set1_epi8(0x0F);
-    let low = _mm_shuffle_epi8(tables.0, _mm_and_si128(chunk, nibble));
+    let low = _mm_shuffle_epi8(tables.0, chunk);
     _mm_and_si128(low, _mm_shuffle_epi8(tables.1, _mm_and_si128(_mm_srli_epi16::<4>(chunk), nibble)))
 }
 
@@ -102,7 +111,7 @@ fn lookup(chunk: __m128i, tables: (__m128i, __m128i)) -> __m128i {
 #[inline]
 #[target_feature(enable = "sse2")]
 fn tables(nibbles: &Nibbles) -> (__m128i, __m128i) {
-    (load(&nibbles.low, 0), load(&nibbles.high, 0))
+    (load(&nibbles.low), load(&nibbles.high))
 }
 
 /// The SSSE3 masks of a class and of the hex digits, by nibble lookups with `pshufb`.
@@ -139,12 +148,13 @@ impl Shuffle {
         mask(self.outside(chunk))
     }
 
-    /// Whether the 64 bytes of `bytes` from `at` are all in the class.
+    /// Whether the bytes of `block` are all in the class.
     #[inline]
     #[target_feature(enable = "ssse3")]
-    fn clear(self, bytes: &[u8], at: usize) -> bool {
-        let first = _mm_or_si128(self.outside(load(bytes, at)), self.outside(load(bytes, at + 16)));
-        let second = _mm_or_si128(self.outside(load(bytes, at + 32)), self.outside(load(bytes, at + 48)));
+    fn clear(self, block: &[u8; 64]) -> bool {
+        let [first, second, third, fourth] = quarters(block);
+        let first = _mm_or_si128(self.outside(load(first)), self.outside(load(second)));
+        let second = _mm_or_si128(self.outside(load(third)), self.outside(load(fourth)));
         mask(_mm_or_si128(first, second)) == 0
     }
 
@@ -189,12 +199,13 @@ impl Compare {
         mask(self.outside(chunk))
     }
 
-    /// Whether the 64 bytes of `bytes` from `at` are all in the class.
+    /// Whether the bytes of `block` are all in the class.
     #[inline]
     #[target_feature(enable = "sse2")]
-    fn clear(self, bytes: &[u8], at: usize) -> bool {
-        let first = _mm_or_si128(self.outside(load(bytes, at)), self.outside(load(bytes, at + 16)));
-        let second = _mm_or_si128(self.outside(load(bytes, at + 32)), self.outside(load(bytes, at + 48)));
+    fn clear(self, block: &[u8; 64]) -> bool {
+        let [first, second, third, fourth] = quarters(block);
+        let first = _mm_or_si128(self.outside(load(first)), self.outside(load(second)));
+        let second = _mm_or_si128(self.outside(load(third)), self.outside(load(fourth)));
         mask(_mm_or_si128(first, second)) == 0
     }
 
@@ -294,13 +305,19 @@ pub(crate) fn sse2_nid(bytes: &[u8], start: usize) -> Run {
     )
 }
 
-/// The 32 bytes from `at`, from four safe `u64` reads.
+/// The two halves of `block`, each in a register.
 #[inline]
 #[target_feature(enable = "avx2")]
-fn load256(bytes: &[u8], at: usize) -> __m256i {
-    let (first, second) = halves(bytes, at);
-    let (third, fourth) = halves(bytes, at + 16);
-    _mm256_set_epi64x(fourth.cast_signed(), third.cast_signed(), second.cast_signed(), first.cast_signed())
+fn halves(block: &[u8; 64]) -> [__m256i; 2] {
+    let [first, second, third, fourth] = quarters(block);
+    [pair(first, second), pair(third, fourth)]
+}
+
+/// Two windows in one register, `first` in the lower half.
+#[inline]
+#[target_feature(enable = "avx2")]
+fn pair(first: &[u8; 16], second: &[u8; 16]) -> __m256i {
+    _mm256_inserti128_si256::<1>(_mm256_castsi128_si256(load(first)), load(second))
 }
 
 /// The nibble lookup of `chunk`, 32 bytes, in `tables`, which hold their 16 bytes in both lanes.
@@ -308,7 +325,7 @@ fn load256(bytes: &[u8], at: usize) -> __m256i {
 #[target_feature(enable = "avx2")]
 fn lookup256(chunk: __m256i, tables: (__m256i, __m256i)) -> __m256i {
     let nibble = _mm256_set1_epi8(0x0F);
-    let low = _mm256_shuffle_epi8(tables.0, _mm256_and_si256(chunk, nibble));
+    let low = _mm256_shuffle_epi8(tables.0, chunk);
     _mm256_and_si256(low, _mm256_shuffle_epi8(tables.1, _mm256_and_si256(_mm256_srli_epi16::<4>(chunk), nibble)))
 }
 
@@ -355,11 +372,12 @@ impl Wide {
         _mm256_cmpeq_epi8(lookup256(chunk, self.class), _mm256_setzero_si256())
     }
 
-    /// Whether the 64 bytes of `bytes` from `at` are all in the class.
+    /// Whether the bytes of `block` are all in the class.
     #[inline]
     #[target_feature(enable = "avx2")]
-    fn clear(self, bytes: &[u8], at: usize) -> bool {
-        let outside = _mm256_or_si256(self.outside(load256(bytes, at)), self.outside(load256(bytes, at + 32)));
+    fn clear(self, block: &[u8; 64]) -> bool {
+        let [first, second] = halves(block);
+        let outside = _mm256_or_si256(self.outside(first), self.outside(second));
         _mm256_testz_si256(outside, outside) != 0
     }
 }
@@ -401,43 +419,310 @@ pub(crate) fn avx2_nid(bytes: &[u8], start: usize) -> Run {
     )
 }
 
-/// The SSSE3 mask kernel: the masks of a text of 16 to 64 bytes, from its four windows.
+/// The windows of a text of 8 to 64 bytes for the SSSE3 compact scan, which start where [`starts`] says.
+#[derive(Clone, Copy)]
+pub(crate) struct Text {
+    /// The bytes of the windows.
+    chunks: [__m128i; 4],
+    /// The lookups of the bytes in [`WHOLE`].
+    found: [__m128i; 4],
+}
+
+/// Reads the windows of `bytes`, a text of 8 to 64 bytes. All windows of a text below 16 bytes hold it with padding.
 #[inline]
 #[target_feature(enable = "ssse3")]
-pub(crate) fn masks(bytes: &[u8]) -> Masks {
-    let at = windows(bytes.len());
-    let chunks = at.map(|at| load(bytes, at));
-    let nid = tables(&NID_CASE);
-    let class = tables(Class::Path.nibbles());
-    let found = chunks.map(|chunk| lookup(chunk, nid));
-    Masks {
-        nid: join(found.map(|found| zeros(found) ^ 0xFFFF), at),
-        upper: join(found.map(|found| any(found, UPPER)), at),
-        path: join(chunks.map(|chunk| zeros(lookup(chunk, class)) ^ 0xFFFF), at),
+pub(crate) fn read(bytes: &[u8]) -> Text {
+    let chunks = if let Some([first, second, third, fourth]) = windows(bytes) {
+        [load(first), load(second), load(third), load(fourth)]
+    } else {
+        [padding(bytes); 4]
+    };
+    let tables = tables(&WHOLE);
+    let [first, second, third, fourth] = chunks;
+    Text {
+        chunks,
+        found: [lookup(first, tables), lookup(second, tables), lookup(third, tables), lookup(fourth, tables)],
     }
 }
 
-/// The 16-bit masks of the two windows in each of `pairs`, from the bytes of each that are not zero.
+/// `bytes`, a text of 8 to 15 bytes, with padding up to 16.
 #[inline]
-#[target_feature(enable = "avx2")]
-fn split256(pairs: [__m256i; 2]) -> [u64; 4] {
-    let [first, second] = pairs.map(|pair| u64::from(_mm256_movemask_epi8(_mm256_cmpeq_epi8(pair, _mm256_setzero_si256())).cast_unsigned() ^ u32::MAX));
-    [first & 0xFFFF, first >> 16, second & 0xFFFF, second >> 16]
+#[target_feature(enable = "sse2")]
+fn padding(bytes: &[u8]) -> __m128i {
+    let [low, high] = padded(bytes);
+    _mm_set_epi64x(high.cast_signed(), low.cast_signed())
 }
 
-/// The AVX2 mask kernel: the masks of a text of 16 to 64 bytes, from its four windows in two registers.
+/// The masks of a window from byte 4, given its bytes and their lookups in [`WHOLE`]: of the bytes outside
+/// [`NID`](crate::scan::class::NID), and of the bytes with the case bit. That bit moves to the high bit of its byte, and
+/// what the shift moves in from the byte below ends up lower.
+#[inline]
+#[target_feature(enable = "sse2")]
+fn head_of(chunk: __m128i, found: __m128i) -> (u64, u64) {
+    let stops = zeros(_mm_and_si128(found, _mm_set1_epi8(IN_NID.cast_signed())));
+    let cased = mask(_mm_slli_epi16::<2>(chunk));
+    (stops >> 4, cased >> 4)
+}
+
+/// [`head_of`] for the first window of `text`.
+#[inline]
+#[target_feature(enable = "ssse3")]
+pub(crate) fn head(text: Text) -> (u64, u64) {
+    let ([chunk, ..], [found, ..]) = (text.chunks, text.found);
+    head_of(chunk, found)
+}
+
+/// Whether every byte of `text` is in [`PATH`](crate::scan::class::PATH).
+#[inline]
+#[target_feature(enable = "ssse3")]
+pub(crate) fn clear(text: Text) -> bool {
+    let [first, second, third, fourth] = text.found;
+    zeros(_mm_min_epu8(_mm_min_epu8(first, second), _mm_min_epu8(third, fourth))) == 0
+}
+
+/// A place before which every byte of `bytes`, a text of more than 64 bytes, is in [`PATH`](crate::scan::class::PATH), or
+/// the length where all of them are. The last 64 bytes overlap those before them.
+#[inline]
+#[target_feature(enable = "ssse3")]
+pub(crate) fn clean(bytes: &[u8]) -> usize {
+    let tables = tables(&WHOLE);
+    let (blocks, rest) = bytes.as_chunks::<64>();
+    for (index, block) in blocks.iter().enumerate() {
+        if !clear_block(block, tables) {
+            return 64 * index;
+        }
+    }
+    match bytes.last_chunk() {
+        Some(block) if !rest.is_empty() && !clear_block(block, tables) => 64 * blocks.len(),
+        _ => bytes.len(),
+    }
+}
+
+/// Whether every byte of `block` is in [`PATH`](crate::scan::class::PATH), by `tables`, which are those of [`WHOLE`].
+#[inline]
+#[target_feature(enable = "ssse3")]
+fn clear_block(block: &[u8; 64], tables: (__m128i, __m128i)) -> bool {
+    let [first, second, third, fourth] = quarters(block);
+    let first = _mm_min_epu8(lookup(load(first), tables), lookup(load(second), tables));
+    let second = _mm_min_epu8(lookup(load(third), tables), lookup(load(fourth), tables));
+    zeros(_mm_min_epu8(first, second)) == 0
+}
+
+/// Where the bits of the four windows of a text go in its mask.
+#[derive(Clone, Copy)]
+struct Places {
+    /// Where the second window starts.
+    second: usize,
+    /// Where the third window starts.
+    third: usize,
+    /// All ones when the text has 32 bytes or more, and zero below, where the last two windows repeat the first two.
+    keep: u64,
+}
+
+impl Places {
+    /// The places for a text of `len` bytes.
+    #[inline]
+    const fn new(len: usize) -> Places {
+        let [_, second, third, _] = starts(len);
+        Places {
+            second,
+            third,
+            keep: if len < 32 { 0 } else { u64::MAX },
+        }
+    }
+
+    /// The mask of the text from those of its first two windows and of its last two, 16 bits for each window. The
+    /// last two are next to each other in a text of 32 bytes or more.
+    #[inline]
+    const fn join(self, first: u64, last: u64) -> u64 {
+        (first & 0xFFFF) | ((first >> 16) << self.second) | ((last & self.keep) << self.third)
+    }
+}
+
+/// The mask of the text whose windows are `lanes`, of the bytes whose high bit is set.
+#[inline]
+#[target_feature(enable = "sse2")]
+fn joined(lanes: [__m128i; 4], places: Places) -> u64 {
+    let [first, second, third, fourth] = lanes;
+    places.join(mask(first) | (mask(second) << 16), mask(third) | (mask(fourth) << 16))
+}
+
+/// The mask of the bytes of the windows `lanes` that equal `byte`.
+#[inline]
+#[target_feature(enable = "sse2")]
+fn equal(lanes: [__m128i; 4], byte: u8, places: Places) -> u64 {
+    let [first, second, third, fourth] = lanes;
+    let byte = _mm_set1_epi8(byte.cast_signed());
+    let equal = [
+        _mm_cmpeq_epi8(first, byte),
+        _mm_cmpeq_epi8(second, byte),
+        _mm_cmpeq_epi8(third, byte),
+        _mm_cmpeq_epi8(fourth, byte),
+    ];
+    joined(equal, places)
+}
+
+/// The masks of the hex digits and of the lower-case hex digits, from the lookups of the windows in [`DIGITS`]. A
+/// lookup is above zero for a hex digit, and the shift takes [`LOWER_DIGIT`] to the high bit of its byte.
+#[inline]
+#[target_feature(enable = "sse2")]
+fn digits_of(lanes: [__m128i; 4], places: Places) -> (u64, u64) {
+    let [first, second, third, fourth] = lanes;
+    let zero = _mm_setzero_si128();
+    let hex = [
+        _mm_cmpgt_epi8(first, zero),
+        _mm_cmpgt_epi8(second, zero),
+        _mm_cmpgt_epi8(third, zero),
+        _mm_cmpgt_epi8(fourth, zero),
+    ];
+    let lower = [
+        _mm_slli_epi16::<5>(first),
+        _mm_slli_epi16::<5>(second),
+        _mm_slli_epi16::<5>(third),
+        _mm_slli_epi16::<5>(fourth),
+    ];
+    (joined(hex, places), joined(lower, places))
+}
+
+/// The [`Marks`] of `text`, whose length is `len`.
+#[inline]
+#[target_feature(enable = "ssse3")]
+pub(crate) fn marks(text: Text, len: usize) -> Marks {
+    let places = Places::new(len);
+    let percent = equal(text.chunks, b'%', places);
+    let (hex, lower) = if percent == 0 {
+        (0, 0)
+    } else {
+        let tables = tables(&DIGITS);
+        let [first, second, third, fourth] = text.chunks;
+        digits_of(
+            [lookup(first, tables), lookup(second, tables), lookup(third, tables), lookup(fourth, tables)],
+            places,
+        )
+    };
+    Marks {
+        outside: equal(text.found, 0, places),
+        percent,
+        question: equal(text.chunks, b'?', places),
+        hex,
+        lower,
+    }
+}
+
+/// The windows of a text of 8 to 64 bytes for the AVX2 compact scan, two in a register. They start where [`starts`]
+/// says.
+#[derive(Clone, Copy)]
+pub(crate) struct Text256 {
+    /// The bytes of the windows.
+    chunks: [__m256i; 2],
+    /// The lookups of the bytes in [`WHOLE`].
+    found: [__m256i; 2],
+}
+
+/// Reads the windows of `bytes`, a text of 8 to 64 bytes. All windows of a text below 16 bytes hold it with padding.
 #[inline]
 #[target_feature(enable = "avx2")]
-pub(crate) fn masks256(bytes: &[u8]) -> Masks {
-    let pair = |first: usize, second: usize| _mm256_inserti128_si256::<1>(_mm256_castsi128_si256(load(bytes, first)), load(bytes, second));
-    let at = windows(bytes.len());
-    let chunks = [pair(at[0], at[1]), pair(at[2], at[3])];
-    let nid = widen(tables(&NID_CASE));
-    let class = widen(tables(Class::Path.nibbles()));
-    let found = chunks.map(|chunk| lookup256(chunk, nid));
-    Masks {
-        nid: join(split256(found), at),
-        upper: join(split256(found.map(|found| _mm256_and_si256(found, _mm256_set1_epi8(UPPER.cast_signed())))), at),
-        path: join(split256(chunks.map(|chunk| lookup256(chunk, class))), at),
+pub(crate) fn read256(bytes: &[u8]) -> Text256 {
+    let chunks = if let Some([first, second, third, fourth]) = windows(bytes) {
+        [pair(first, second), pair(third, fourth)]
+    } else {
+        [_mm256_broadcastsi128_si256(padding(bytes)); 2]
+    };
+    let tables = widen(tables(&WHOLE));
+    let [first, last] = chunks;
+    Text256 {
+        chunks,
+        found: [lookup256(first, tables), lookup256(last, tables)],
+    }
+}
+
+/// [`head_of`] for the first window of `text`.
+#[inline]
+#[target_feature(enable = "avx2")]
+pub(crate) fn head256(text: Text256) -> (u64, u64) {
+    let ([chunk, _], [found, _]) = (text.chunks, text.found);
+    head_of(_mm256_castsi256_si128(chunk), _mm256_castsi256_si128(found))
+}
+
+/// The mask of the bytes of `lanes` whose high bit is set, the first byte lowest.
+#[inline]
+#[target_feature(enable = "avx2")]
+fn mask256(lanes: __m256i) -> u64 {
+    u64::from(_mm256_movemask_epi8(lanes).cast_unsigned())
+}
+
+/// Whether every byte of `text` is in [`PATH`](crate::scan::class::PATH).
+#[inline]
+#[target_feature(enable = "avx2")]
+pub(crate) fn clear256(text: Text256) -> bool {
+    let [first, last] = text.found;
+    mask256(_mm256_cmpeq_epi8(_mm256_min_epu8(first, last), _mm256_setzero_si256())) == 0
+}
+
+/// [`clean`] with 256-bit registers.
+#[inline]
+#[target_feature(enable = "avx2")]
+pub(crate) fn clean256(bytes: &[u8]) -> usize {
+    let tables = widen(tables(&WHOLE));
+    let (blocks, rest) = bytes.as_chunks::<64>();
+    for (index, block) in blocks.iter().enumerate() {
+        if !clear_block256(block, tables) {
+            return 64 * index;
+        }
+    }
+    match bytes.last_chunk() {
+        Some(block) if !rest.is_empty() && !clear_block256(block, tables) => 64 * blocks.len(),
+        _ => bytes.len(),
+    }
+}
+
+/// [`clear_block`] with 256-bit registers, and `tables` in both lanes.
+#[inline]
+#[target_feature(enable = "avx2")]
+fn clear_block256(block: &[u8; 64], tables: (__m256i, __m256i)) -> bool {
+    let [first, second] = halves(block);
+    let found = _mm256_min_epu8(lookup256(first, tables), lookup256(second, tables));
+    mask256(_mm256_cmpeq_epi8(found, _mm256_setzero_si256())) == 0
+}
+
+/// The mask of the bytes of the windows `lanes` that equal `byte`.
+#[inline]
+#[target_feature(enable = "avx2")]
+fn equal256(lanes: [__m256i; 2], byte: u8, places: Places) -> u64 {
+    let [first, last] = lanes;
+    let byte = _mm256_set1_epi8(byte.cast_signed());
+    places.join(mask256(_mm256_cmpeq_epi8(first, byte)), mask256(_mm256_cmpeq_epi8(last, byte)))
+}
+
+/// The masks of the hex digits and of the lower-case hex digits, as [`digits_of`] finds them.
+#[inline]
+#[target_feature(enable = "avx2")]
+fn digits_of256(lanes: [__m256i; 2], places: Places) -> (u64, u64) {
+    let [first, last] = lanes;
+    let zero = _mm256_setzero_si256();
+    let hex = places.join(mask256(_mm256_cmpgt_epi8(first, zero)), mask256(_mm256_cmpgt_epi8(last, zero)));
+    let lower = places.join(mask256(_mm256_slli_epi16::<5>(first)), mask256(_mm256_slli_epi16::<5>(last)));
+    (hex, lower)
+}
+
+/// The [`Marks`] of `text`, whose length is `len`.
+#[inline]
+#[target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt")]
+pub(crate) fn marks256(text: Text256, len: usize) -> Marks {
+    let places = Places::new(len);
+    let percent = equal256(text.chunks, b'%', places);
+    let (hex, lower) = if percent == 0 {
+        (0, 0)
+    } else {
+        let tables = widen(tables(&DIGITS));
+        let [first, last] = text.chunks;
+        digits_of256([lookup256(first, tables), lookup256(last, tables)], places)
+    };
+    Marks {
+        outside: equal256(text.found, 0, places),
+        percent,
+        question: equal256(text.chunks, b'?', places),
+        hex,
+        lower,
     }
 }

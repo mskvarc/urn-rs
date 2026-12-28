@@ -1,51 +1,34 @@
 //! The SIMD half of the kernel checks: every SIMD kernel the host supports returns what the table kernel returns, and
-//! the nibble tables are exact. The scanner instance of every `x86_64` level returns what the `const` one returns.
+//! the nibble tables are exact.
 
 use proptest::prelude::{ProptestConfig, proptest};
 use std::{vec, vec::Vec};
 
-use crate::scan::{
-    Run,
-    class::{CLASS, NID, PATH, is},
-    scalar::{
-        nid_table,
-        tests::{
-            CLASSES,
-            check_runs,
-            check_runs_on_chained_escapes,
-            check_runs_on_every_block,
-            check_runs_on_every_escape,
-            check_runs_on_every_stop,
-            mostly_in_class,
+use crate::{
+    error::SyntaxError,
+    scan::{
+        Run,
+        class::{CLASS, Class, NID, PATH, is},
+        scalar::{
+            nid_table,
+            tests::{
+                CLASSES,
+                check_runs,
+                check_runs_on_chained_escapes,
+                check_runs_on_every_block,
+                check_runs_on_every_escape,
+                check_runs_on_every_stop,
+                mostly_in_class,
+            },
         },
+        simd::{
+            compact::Packed,
+            escapes::Escapes,
+            nibbles::{DIGITS, HEX_DIGIT, IN_NID, LOWER_DIGIT, NID_CASE, UPPER, WHOLE},
+        },
+        tests::cases,
     },
-    simd::{
-        Masks,
-        escapes::Escapes,
-        nibbles::{DIGITS, HEX_DIGIT, LOWER_DIGIT, NID_CASE, UPPER},
-    },
-    tests::cases,
 };
-
-/// The masks of `bytes`, at most 64 of them, by the table: the reference of the SIMD mask kernels.
-pub(crate) const fn masks_table(bytes: &[u8]) -> Masks {
-    let mut masks = Masks { nid: 0, upper: 0, path: 0 };
-    let mut i = 0;
-    while i < bytes.len() && i < 64 {
-        let byte = bytes[i];
-        if is(byte, NID) {
-            masks.nid |= 1 << i;
-        }
-        if byte.is_ascii_uppercase() {
-            masks.upper |= 1 << i;
-        }
-        if is(byte, PATH) {
-            masks.path |= 1 << i;
-        }
-        i += 1;
-    }
-    masks
-}
 
 /// A NID kernel and its name.
 type NidKernel = (&'static str, fn(&[u8], usize) -> Run);
@@ -86,20 +69,24 @@ fn check_nids_on_every_stop(kernels: &[NidKernel]) {
     }
 }
 
-/// A mask kernel and its name.
-type MaskKernel = (&'static str, fn(&[u8]) -> Masks);
+/// A scan of a whole URN and its name.
+pub(crate) type Scanner = (&'static str, fn(&[u8], &mut SyntaxError) -> Option<Packed>);
+
+/// The test of a component alone and its name.
+pub(crate) type ComponentKernel = (&'static str, fn(&[u8], Class) -> Option<bool>);
 
 /// The NEON kernels.
 #[cfg(target_arch = "aarch64")]
 #[expect(unsafe_code, reason = "calls of the NEON kernels, whose feature the build enables")]
-mod host {
+pub(crate) mod host {
     use std::{vec, vec::Vec};
 
     use crate::scan::{
         scalar::tests::RunKernel,
         simd::{
             aarch64,
-            tests::{MaskKernel, NidKernel},
+            neon,
+            tests::{ComponentKernel, NidKernel, Scanner},
         },
     };
 
@@ -115,10 +102,16 @@ mod host {
         vec![("neon", |bytes, start| unsafe { aarch64::nid(bytes, start) })]
     }
 
-    /// The mask kernels, by name.
-    pub(super) fn mask_kernels() -> Vec<MaskKernel> {
+    /// The scans of a whole URN, by name.
+    pub(crate) fn scanners() -> Vec<Scanner> {
         // SAFETY: as above.
-        vec![("neon", |bytes| unsafe { aarch64::masks(bytes) })]
+        vec![("neon", |bytes, fault| unsafe { neon::whole(bytes, fault) })]
+    }
+
+    /// The tests of a component alone, by name.
+    pub(crate) fn components() -> Vec<ComponentKernel> {
+        // SAFETY: as above.
+        vec![("neon", |bytes, class| unsafe { neon::component(bytes, class) })]
     }
 }
 
@@ -131,8 +124,11 @@ pub(crate) mod host {
     use crate::scan::{
         scalar::tests::RunKernel,
         simd::{
+            avx2,
             level::Level,
-            tests::{MaskKernel, NidKernel},
+            sse2,
+            ssse3,
+            tests::{ComponentKernel, NidKernel, Scanner},
             x86_64,
         },
     };
@@ -184,18 +180,33 @@ pub(crate) mod host {
         levels().into_iter().map(kernel).collect()
     }
 
-    /// The mask kernels of the levels the host has, by name. SSE2 has none.
-    pub(super) fn mask_kernels() -> Vec<MaskKernel> {
-        let kernel = |level| -> Option<MaskKernel> {
+    /// The scans of a whole URN of the levels the host has, by name.
+    pub(crate) fn scanners() -> Vec<Scanner> {
+        let scanner = |level| -> Scanner {
+            match level {
+                // SAFETY: `levels()` holds a level only where the host has its features.
+                Level::Sse2 => ("sse2", |bytes, fault| unsafe { sse2::whole(bytes, fault) }),
+                // SAFETY: as above.
+                Level::Ssse3 => ("ssse3", |bytes, fault| unsafe { ssse3::whole(bytes, fault) }),
+                // SAFETY: as above.
+                Level::Avx2 => ("avx2", |bytes, fault| unsafe { avx2::whole(bytes, fault) }),
+            }
+        };
+        levels().into_iter().map(scanner).collect()
+    }
+
+    /// The tests of a component alone of the levels the host has, by name. That of SSE2 knows nothing.
+    pub(crate) fn components() -> Vec<ComponentKernel> {
+        let component = |level| -> Option<ComponentKernel> {
             match level {
                 Level::Sse2 => None,
                 // SAFETY: `levels()` holds a level only where the host has its features.
-                Level::Ssse3 => Some(("ssse3", |bytes| unsafe { x86_64::masks(bytes) })),
+                Level::Ssse3 => Some(("ssse3", |bytes, class| unsafe { ssse3::component(bytes, class) })),
                 // SAFETY: as above.
-                Level::Avx2 => Some(("avx2", |bytes| unsafe { x86_64::masks256(bytes) })),
+                Level::Avx2 => Some(("avx2", |bytes, class| unsafe { avx2::component(bytes, class) })),
             }
         };
-        levels().into_iter().filter_map(kernel).collect()
+        levels().into_iter().filter_map(component).collect()
     }
 
     #[test]
@@ -209,7 +220,8 @@ pub(crate) mod host {
     }
 }
 
-use host::{kernels, mask_kernels, nid_kernels};
+pub(crate) use host::{components, scanners};
+use host::{kernels, nid_kernels};
 
 #[test]
 fn the_nibble_tables_are_exact() {
@@ -232,20 +244,11 @@ fn the_nid_case_tables_are_exact() {
 }
 
 #[test]
-fn the_mask_kernels_agree_on_every_length_byte_and_place() {
-    let kernels = mask_kernels();
-    for fill in *b"aZ-%" {
-        for len in 16..=64usize {
-            for byte in 0..=255u8 {
-                for at in 0..len {
-                    let mut bytes = std::vec![fill; len];
-                    bytes[at] = byte;
-                    for (name, kernel) in &kernels {
-                        assert_eq!(kernel(&bytes), masks_table(&bytes), "{name} {bytes:?}");
-                    }
-                }
-            }
-        }
+fn the_whole_tables_are_exact() {
+    for byte in 0..=255u8 {
+        let found = WHOLE.low[usize::from(byte & 15)] & WHOLE.high[usize::from(byte >> 4)];
+        assert_eq!(found != 0, is(byte, PATH), "{byte:#04x}");
+        assert_eq!(found & IN_NID != 0, is(byte, NID), "{byte:#04x}");
     }
 }
 
@@ -259,7 +262,20 @@ fn the_digit_tables_are_exact() {
     for byte in 0..=255u8 {
         let found = DIGITS.low[usize::from(byte & 15)] & DIGITS.high[usize::from(byte >> 4)];
         assert_eq!(found & HEX_DIGIT != 0, byte.is_ascii_hexdigit(), "{byte:#04x}");
+        assert_eq!(found != 0, byte.is_ascii_hexdigit(), "{byte:#04x}");
         assert_eq!(found & LOWER_DIGIT != 0, (b'a'..=b'f').contains(&byte), "{byte:#04x}");
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[test]
+fn the_digits_from_zero_are_exact() {
+    use crate::scan::simd::nibbles::FROM_ZERO;
+
+    for byte in 0..=255u8 {
+        let found = FROM_ZERO.get(usize::from(byte.wrapping_sub(b'0'))).copied().unwrap_or(0);
+        assert_eq!(found != 0, byte.is_ascii_hexdigit(), "{byte:#04x}");
+        assert_eq!(found & 0x80 != 0, (b'a'..=b'f').contains(&byte), "{byte:#04x}");
     }
 }
 
@@ -305,53 +321,5 @@ proptest! {
             check_runs(&kernels(), &bytes, start, class);
         }
         check_nids(&nid_kernels(), &bytes, start);
-    }
-}
-
-/// The scanner instance of every `x86_64` level the host has.
-#[cfg(target_arch = "x86_64")]
-#[expect(unsafe_code, reason = "calls of the scanner instances of the levels the host has")]
-mod levels {
-    use proptest::prelude::{ProptestConfig, proptest};
-    use std::vec::Vec;
-
-    use crate::{
-        error::SyntaxError,
-        layout::Layout,
-        scan::{
-            constant,
-            simd::{avx2, level::Level, sse2, ssse3, tests::host::levels},
-            tests::{cases, urn_bytes},
-        },
-    };
-
-    /// A scanner of a whole URN and its name.
-    type Scanner = (&'static str, fn(&[u8]) -> Result<Layout, SyntaxError>);
-
-    /// The scanners of the levels the host has, by name.
-    fn scanners() -> Vec<Scanner> {
-        let scanner = |level| -> Scanner {
-            match level {
-                // SAFETY: `levels()` holds a level only where the host has its features.
-                Level::Sse2 => ("sse2", |bytes| unsafe { sse2::scan(bytes) }),
-                // SAFETY: as above.
-                Level::Ssse3 => ("ssse3", |bytes| unsafe { ssse3::scan(bytes) }),
-                // SAFETY: as above.
-                Level::Avx2 => ("avx2", |bytes| unsafe { avx2::scan(bytes) }),
-            }
-        };
-        levels().into_iter().map(scanner).collect()
-    }
-
-    proptest! {
-        #![proptest_config(ProptestConfig::with_cases(cases()))]
-
-        #[test]
-        fn every_level_scans_as_the_const_scanner(text in urn_bytes(96)) {
-            let expected = constant::scan(&text);
-            for (name, scan) in scanners() {
-                assert_eq!(scan(&text), expected, "{name} {text:?}");
-            }
-        }
     }
 }

@@ -36,9 +36,16 @@ impl Level {
         /// The level found, or 0 before the first call.
         static FOUND: AtomicU8 = AtomicU8::new(0);
 
-        /// Detects the level and keeps it.
+        /// The level below AVX2 that `found` names, or the detected one on the first call, which it keeps. It is out of
+        /// line, so a call site holds one compare.
         #[cold]
-        fn detect() -> Level {
+        #[inline(never)]
+        fn other(found: u8) -> Level {
+            match found {
+                1 => return Level::Sse2,
+                2 => return Level::Ssse3,
+                _ => {}
+            }
             let level = if std::is_x86_feature_detected!("avx2")
                 && std::is_x86_feature_detected!("bmi1")
                 && std::is_x86_feature_detected!("bmi2")
@@ -61,9 +68,7 @@ impl Level {
         }
         match FOUND.load(Ordering::Relaxed) {
             3 => Level::Avx2,
-            2 => Level::Ssse3,
-            1 => Level::Sse2,
-            _ => detect(),
+            found => other(found),
         }
     }
 

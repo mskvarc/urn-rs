@@ -20,7 +20,6 @@ use crate::{
         SyntaxError,
     },
     scan::{
-        constant::scan as scan_const,
         parse_f_component,
         parse_f_component_const,
         parse_nss,
@@ -30,6 +29,7 @@ use crate::{
         parse_r_component,
         parse_r_component_const,
         runtime::scan,
+        scan_const,
     },
 };
 use proptest::{
@@ -131,7 +131,7 @@ pub(crate) const REJECTED: &[(&str, Reason, usize)] = &[
 ];
 
 /// An accepted input, with its NID, NSS, r-, q- and f-components.
-type Accepted = (
+pub(crate) type Accepted = (
     &'static str,
     &'static str,
     &'static str,
@@ -141,7 +141,7 @@ type Accepted = (
 );
 
 /// Accepted inputs.
-const ACCEPTED: &[Accepted] = &[
+pub(crate) const ACCEPTED: &[Accepted] = &[
     ("URN:EXAMPLE:a%2c?+R?=Q#F", "EXAMPLE", "a%2c", Some("R"), Some("Q"), Some("F")),
     ("urn:ex:a/b:c?+r?=q=1#f/x", "ex", "a/b:c", Some("r"), Some("q=1"), Some("f/x")),
     ("urn:example:a#", "example", "a", None, None, Some("")),

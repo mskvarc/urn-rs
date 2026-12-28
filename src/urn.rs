@@ -59,34 +59,40 @@ pub struct Urn<#[cfg(feature = "alloc")] S = String, #[cfg(not(feature = "alloc"
 }
 
 /// The bytes of `text` in `range`, a range of its layout.
+#[inline]
 #[expect(clippy::string_slice, reason = "the ranges of a layout are in bounds of its text, which is ASCII")]
 fn slice(text: &str, range: Range<usize>) -> &str {
     &text[range]
 }
 
 /// The NID of `text`, whose layout is `layout`.
+#[inline]
 fn nid<'t>(text: &'t str, layout: &Layout) -> Nid<'t> {
     Nid::scanned(slice(text, layout.nid()), layout.flags().has(Flags::NID))
 }
 
 /// The NSS of `text`, whose layout is `layout`.
+#[inline]
 fn nss<'t>(text: &'t str, layout: &Layout) -> Nss<'t> {
     Nss::scanned(slice(text, layout.nss()), layout.flags().has(Flags::NSS))
 }
 
 /// The r-component of `text`, whose layout is `layout`, if there is one.
+#[inline]
 fn r_component<'t>(text: &'t str, layout: &Layout) -> Option<RComponent<'t>> {
     let range = layout.r_component()?;
     Some(RComponent::scanned(slice(text, range), layout.flags().has(Flags::R)))
 }
 
 /// The q-component of `text`, whose layout is `layout`, if there is one.
+#[inline]
 fn q_component<'t>(text: &'t str, layout: &Layout) -> Option<QComponent<'t>> {
     let range = layout.q_component()?;
     Some(QComponent::scanned(slice(text, range), layout.flags().has(Flags::Q)))
 }
 
 /// The f-component of `text`, whose layout is `layout`, if there is one.
+#[inline]
 fn f_component<'t>(text: &'t str, layout: &Layout) -> Option<FComponent<'t>> {
     let range = layout.f_component(text.len())?;
     Some(FComponent::scanned(slice(text, range), layout.flags().has(Flags::F)))
@@ -291,7 +297,7 @@ impl<'a> Urn<&'a str> {
     ///
     /// As [`Urn::parse`].
     pub const fn parse_const(text: &'a str) -> Result<Urn<&'a str>, SyntaxError> {
-        match scan::constant::scan(text.as_bytes()) {
+        match scan::scan_const(text.as_bytes()) {
             Ok(layout) => Ok(Urn { text, layout }),
             Err(error) => Err(error),
         }
@@ -309,6 +315,7 @@ impl<'a> Urn<&'a str> {
     /// assert_eq!(nss_of("urn:ex:a?=q"), "a");
     /// ```
     #[must_use]
+    #[inline]
     pub fn into_parts(self) -> Parts<'a> {
         let (text, layout) = (self.text, &self.layout);
         Parts {
