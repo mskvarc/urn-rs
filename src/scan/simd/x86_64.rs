@@ -491,8 +491,8 @@ fn padding(bytes: &[u8]) -> __m128i {
 }
 
 /// The masks of a window from byte 4, given its bytes and their lookups in [`WHOLE`]: of the bytes outside
-/// [`NID`](crate::scan::class::NID), and of the bytes with the case bit. That bit moves to the high bit of its byte, and
-/// what the shift moves in from the byte below ends up lower.
+/// [`NID`](crate::scan::class::NID), and of the bytes with the case bit. That bit moves to the high bit of its byte,
+/// and what the shift moves in from the byte below ends up lower.
 #[inline]
 #[target_feature(enable = "sse2")]
 fn head_of(chunk: __m128i, found: __m128i) -> (u64, u64) {

@@ -103,9 +103,9 @@ macro_rules! bytes {
 }
 
 /// Writes a percent-encoded component, all but its `parse`: the struct, whose docs stand in front, with its text and
-/// whether that is in normal form, `parse_const` with `$parse_const` of the scanner, `is_normalized`, `decode`, `encode`
-/// with `$encoder` of pct, and the impls of [`text!`] and [`bytes!`]. `also = "…"` adds to the docs of `encode` which
-/// characters it escapes although the component may hold them, and which it keeps.
+/// whether that is in normal form, `parse_const` with `$parse_const` of the scanner, `is_normalized`, `decode`,
+/// `encode` with `$encoder` of pct, and the impls of [`text!`] and [`bytes!`]. `also = "…"` adds to the docs of
+/// `encode` which characters it escapes although the component may hold them, and which it keeps.
 macro_rules! component {
     (
         $(#[$attribute:meta])* struct $name:ident,

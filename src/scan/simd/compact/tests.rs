@@ -1,5 +1,5 @@
-//! The scan of a whole URN of every level the host has gives what the `const` scanner gives, and the compact scan accepts
-//! exactly the valid URNs of 8 to 64 bytes.
+//! The scan of a whole URN of every level the host has gives what the `const` scanner gives, and the compact scan
+//! accepts exactly the valid URNs of 8 to 64 bytes.
 
 use proptest::prelude::{ProptestConfig, proptest};
 use std::{format, vec, vec::Vec};
@@ -32,8 +32,8 @@ fn marks_table(text: &[u8]) -> Marks {
     }
 }
 
-/// Checks each of `scanners` on `text` against the `const` scanner, the error included, and that the compact scan takes a
-/// text of 8 to 64 bytes when it is a URN.
+/// Checks each of `scanners` on `text` against the `const` scanner, the error included, and that the compact scan takes
+/// a text of 8 to 64 bytes when it is a URN.
 fn check(scanners: &[Scanner], text: &[u8]) {
     let expected = scan_const(text);
     for (name, scan) in scanners {
@@ -194,8 +194,8 @@ fn every_scan_agrees_on_every_byte_at_every_place() {
     }
 }
 
-/// Checks each of `components` on `text` against the table: up to 64 bytes it knows every component whose run reaches the
-/// end, and above only one that holds nothing but bytes of `Class::Path`.
+/// Checks each of `components` on `text` against the table: up to 64 bytes it knows every component whose run reaches
+/// the end, and above only one that holds nothing but bytes of `Class::Path`.
 fn check_component(components: &[ComponentKernel], text: &[u8]) {
     for class in CLASSES {
         let run = run_table(text, 0, class);

@@ -1,4 +1,5 @@
-//! The compact scan, a second form of the grammar from bit masks, with no loop over the bytes of a text of up to 64 bytes.
+//! The compact scan, a second form of the grammar from bit masks, with no loop over the bytes of a text of up to 64
+//! bytes.
 //!
 //! Most URNs hold nothing but `urn:`, a NID and an NSS without escapes. Every byte of those is in
 //! [`PATH`](crate::scan::class::PATH), so one test over the whole text and the end of the NID, which the first window
@@ -47,9 +48,9 @@ impl Packed {
     }
 }
 
-/// The first 4 bytes of `bytes` as a little-endian word, if they are `urn:` in any case. It also lets a byte 0x1A pass for
-/// the `:`, which differs from it by the case bit alone and which no component may hold, so the class of the bytes rejects
-/// it.
+/// The first 4 bytes of `bytes` as a little-endian word, if they are `urn:` in any case. It also lets a byte 0x1A pass
+/// for the `:`, which differs from it by the case bit alone and which no component may hold, so the class of the bytes
+/// rejects it.
 #[inline]
 pub(crate) fn start(bytes: &[u8]) -> Option<u32> {
     let word = u32::from_le_bytes(*bytes.first_chunk()?);
@@ -57,12 +58,12 @@ pub(crate) fn start(bytes: &[u8]) -> Option<u32> {
 }
 
 /// The length of the NID that ends in the first window of a text, and the flags of the scheme and the NID, or `None`
-/// when it is no NID with a `:` and the first byte of an NSS after it. That byte is not `/`, and nothing else about it is
-/// known.
+/// when it is no NID with a `:` and the first byte of an NSS after it. That byte is not `/`, and nothing else about it
+/// is known.
 ///
-/// `start` is the first 4 bytes. `stops` and `cased` are masks of the window with `UNIT` bits per byte, whose lowest bit
-/// is byte 4: of the bytes outside [`NID`](crate::scan::class::NID), not zero, and of the bytes with the case bit, which
-/// in a NID all but the upper-case letters have.
+/// `start` is the first 4 bytes. `stops` and `cased` are masks of the window with `UNIT` bits per byte, whose lowest
+/// bit is byte 4: of the bytes outside [`NID`](crate::scan::class::NID), not zero, and of the bytes with the case bit,
+/// which in a NID all but the upper-case letters have.
 #[inline]
 pub(crate) fn nid<const UNIT: u32>(bytes: &[u8], start: u32, stops: u64, cased: u64) -> Option<(usize, Flags)> {
     let len = (stops.trailing_zeros() / UNIT) as usize;
@@ -73,8 +74,8 @@ pub(crate) fn nid<const UNIT: u32>(bytes: &[u8], start: u32, stops: u64, cased: 
     Some((len, flags))
 }
 
-/// Whether the `len` bytes of [`NID`](crate::scan::class::NID) from byte 4 are a NID, and a `:` and the first byte of an
-/// NSS follow, which is not `/`.
+/// Whether the `len` bytes of [`NID`](crate::scan::class::NID) from byte 4 are a NID, and a `:` and the first byte of
+/// an NSS follow, which is not `/`.
 #[inline]
 fn plain_nid(bytes: &[u8], len: usize) -> Option<()> {
     let first = *bytes.get(len + 5)?;
@@ -117,8 +118,8 @@ pub(crate) struct Marks {
     pub(crate) lower: u64,
 }
 
-/// Whether every escape in a component is in upper case, from the marks of the component alone, or `None` where a byte is
-/// neither in `class` nor in a valid escape.
+/// Whether every escape in a component is in upper case, from the marks of the component alone, or `None` where a byte
+/// is neither in `class` nor in a valid escape.
 #[expect(clippy::inline_always, reason = "it has to take the instruction set of the level, which a call would not")]
 #[inline(always)]
 pub(crate) fn component(class: Class, marks: Marks) -> Option<bool> {
@@ -181,8 +182,8 @@ pub(crate) fn marked(bytes: &[u8], nid_len: usize, flags: Flags, marks: Marks) -
     Some(Packed::new(Layout::new(nid_len, nss_end, r_end, q_end, flags)))
 }
 
-/// The end of the r-component, from the `?` of the text before the f-component, `questions`, of which the first ends the
-/// NSS at `nss_end`, and the end of the q-component. It returns `None` when that `?` starts neither an r- nor a
+/// The end of the r-component, from the `?` of the text before the f-component, `questions`, of which the first ends
+/// the NSS at `nss_end`, and the end of the q-component. It returns `None` when that `?` starts neither an r- nor a
 /// q-component, or when the component after it is empty or starts with a byte that it may not start with.
 #[expect(clippy::inline_always, reason = "a call would make the scan save registers on every text")]
 #[inline(always)]

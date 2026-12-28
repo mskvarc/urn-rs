@@ -1,9 +1,9 @@
 //! The SIMD kernels and the scanner instances that run them, on little-endian `aarch64` with NEON and on `x86_64` with
 //! SSE2.
 //!
-//! The kernels are safe `#[target_feature]` functions, which the scanner instances below call. They load from arrays that
-//! checked slicing takes out of the text, so no load can leave it, and only [`runtime`], which calls the instances, holds
-//! `unsafe` code. Every kernel returns what the table gives: a run kernel what
+//! The kernels are safe `#[target_feature]` functions, which the scanner instances below call. They load from arrays
+//! that checked slicing takes out of the text, so no load can leave it, and only [`runtime`], which calls the
+//! instances, holds `unsafe` code. Every kernel returns what the table gives: a run kernel what
 //! [`run_table`](crate::scan::scalar::run_table) returns, a NID kernel what
 //! [`nid_table`](crate::scan::scalar::nid_table) returns, and a compact scan the layout of the regular scan. Other
 //! targets, such as the soft-float `x86_64-unknown-none` and big-endian `aarch64`, Miri and `--cfg urn_rs_scalar` run
@@ -11,10 +11,10 @@
 //!
 //! A run kernel reads 16 bytes per window and turns each window into masks with `UNIT` bits per byte, the first byte
 //! lowest: the bytes outside the class, the `%`, the hex digits and the lower-case hex digits.
-//! [`Escapes`](escapes::Escapes) finds in those masks where the run ends, so an escape does not stop the window loop. It
-//! carries the digits of an escape that crosses into the next window, and the window that reaches the end of the text
-//! overlaps the one before it and shifts out the bytes already seen, so text of 16 bytes or more runs the table only to
-//! find an invalid escape.
+//! [`Escapes`](escapes::Escapes) finds in those masks where the run ends, so an escape does not stop the window loop.
+//! It carries the digits of an escape that crosses into the next window, and the window that reaches the end of the
+//! text overlaps the one before it and shifts out the bytes already seen, so text of 16 bytes or more runs the table
+//! only to find an invalid escape.
 //!
 //! `kernels` holds the loops as macros, `nibbles` the lookup tables, `level` the detection on `x86_64`, `aarch64` and
 //! `x86_64` the kernels, and `compact` the scan of a whole short URN from its masks.
@@ -152,8 +152,8 @@ pub(crate) const fn quarters(block: &[u8; 64]) -> [&[u8; 16]; 4] {
 
 /// Where the four windows of 16 bytes start that the compact scan reads of a text of up to 64 bytes: at 0, at 16 or
 /// where the last 16 bytes start, 32 bytes before the end, and 16 bytes before the end. They cover the text and overlap
-/// below 64 bytes, and no window passes either end of a text of 16 bytes or more. Below 32 bytes the third window is the
-/// first again, and below 16 bytes every window starts at 0.
+/// below 64 bytes, and no window passes either end of a text of 16 bytes or more. Below 32 bytes the third window is
+/// the first again, and below 16 bytes every window starts at 0.
 #[inline]
 pub(crate) const fn starts(len: usize) -> [usize; 4] {
     let last = len.saturating_sub(16);

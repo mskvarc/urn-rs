@@ -1,9 +1,9 @@
 //! The scalar kernels, which are `const`.
 //!
-//! A skip kernel takes the text, a start index and a [`Class`], and returns the index of the first byte at or after
-//! the start that is not in the class, or the length of the text if every byte is. The table kernel tests one byte
-//! per step, and the SWAR kernel tests 8. A run kernel skips valid escapes too and returns a [`Run`]. The `const`
-//! instance of the scanner runs these kernels, and the `simd` kernels fall back to the table and are checked against it.
+//! A skip kernel takes the text, a start index and a [`Class`], and returns the index of the first byte at or after the
+//! start that is not in the class, or the length of the text if every byte is. The table kernel tests one byte per
+//! step, and the SWAR kernel tests 8. A run kernel skips valid escapes too and returns a [`Run`]. The `const` instance
+//! of the scanner runs these kernels, and the `simd` kernels fall back to the table and are checked against it.
 #![expect(clippy::indexing_slicing, reason = "`get` is not `const`, and each index is below a length checked before it")]
 
 use crate::scan::{
@@ -128,8 +128,8 @@ pub(crate) const fn escape(bytes: &[u8], at: usize) -> Option<bool> {
 }
 
 /// The table run kernel, one byte per step, and the reference of the others: each returns what this one returns. It
-/// stays out of line, so that the window loop of a SIMD kernel, which runs it on text below 16 bytes, is small enough to
-/// inline into the scanner.
+/// stays out of line, so that the window loop of a SIMD kernel, which runs it on text below 16 bytes, is small enough
+/// to inline into the scanner.
 #[inline(never)]
 pub(crate) const fn run_table(bytes: &[u8], start: usize, class: Class) -> Run {
     let mut i = table(bytes, start, class);

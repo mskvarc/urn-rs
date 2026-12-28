@@ -88,8 +88,8 @@ const ROW_2: u8 = 1 << 5;
 /// The bits of the NID lookup for the upper-case letters.
 pub(crate) const UPPER: u8 = ROW_4 | ROW_5;
 
-/// The nibble tables of the NID lookup: not zero for a byte of [`NID`], with a bit of [`UPPER`] for an upper-case letter.
-/// Each row of the class has its own bit, so the case comes from the same lookup.
+/// The nibble tables of the NID lookup: not zero for a byte of [`NID`], with a bit of [`UPPER`] for an upper-case
+/// letter. Each row of the class has its own bit, so the case comes from the same lookup.
 pub(crate) const NID_CASE: Nibbles = nid_case();
 
 /// Builds [`NID_CASE`].
@@ -208,8 +208,8 @@ const fn digits() -> Nibbles {
     tables
 }
 
-/// The hex digits by their distance from `0`, for a lookup in 64 bytes: 1 for a digit and an upper-case letter, and 0x81
-/// for a lower-case letter. Every other byte is zero, and so is one whose distance is 64 or more.
+/// The hex digits by their distance from `0`, for a lookup in 64 bytes: 1 for a digit and an upper-case letter, and
+/// 0x81 for a lower-case letter. Every other byte is zero, and so is one whose distance is 64 or more.
 #[cfg(target_arch = "aarch64")]
 pub(crate) const FROM_ZERO: [u8; 64] = from_zero();
 

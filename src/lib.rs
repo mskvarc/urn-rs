@@ -46,7 +46,8 @@
 //!
 //! # Literals
 //!
-//! [`urn!`] and [`nid!`] check a literal at compile time and need no feature. The other components have a `parse_const`.
+//! [`urn!`] and [`nid!`] check a literal at compile time and need no feature. The other components have a
+//! `parse_const`.
 //!
 //! ```
 //! use urn_rs::{Urn, nid, urn};

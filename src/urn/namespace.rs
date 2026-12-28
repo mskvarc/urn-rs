@@ -1,8 +1,8 @@
 //! The normal form of a [`Urn`] under the rules of its namespace.
 //!
-//! RFC 8141 section 3.1 lets a namespace add rules for URN-equivalence, "such as case insensitivity of the NSS (or parts
-//! thereof)". [`Urn::normalized`] and [`Urn::equivalent`] hold for every URN and apply no such rule. The methods here
-//! apply the rule of `uuid`, the one namespace they know. RFC 4122 section 3, its registration, says that the hex
+//! RFC 8141 section 3.1 lets a namespace add rules for URN-equivalence, "such as case insensitivity of the NSS (or
+//! parts thereof)". [`Urn::normalized`] and [`Urn::equivalent`] hold for every URN and apply no such rule. The methods
+//! here apply the rule of `uuid`, the one namespace they know. RFC 4122 section 3, its registration, says that the hex
 //! digits of a UUID "are output as lower case characters and are case insensitive on input".
 
 use alloc::{borrow::Cow, string::String};

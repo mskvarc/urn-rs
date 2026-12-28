@@ -1,9 +1,9 @@
 //! The scanner of the RFC 8141 section 2 grammar, one pass over the text.
 //!
-//! The scanner has one function per component, and [`scan_with`](constant::scan_with) runs them in order and records the
-//! [`Layout`]. A run kernel skips each component's bytes and valid escapes, and the scanner looks
-//! at a byte only where the kernel stops: a delimiter ends the component, a `%` there starts an escape without two hex
-//! digits, and anything else is the error. The same pass records which parts are already in normal form.
+//! The scanner has one function per component, and [`scan_with`](constant::scan_with) runs them in order and records
+//! the [`Layout`]. A run kernel skips each component's bytes and valid escapes, and the scanner looks at a byte only
+//! where the kernel stops: a delimiter ends the component, a `%` there starts an escape without two hex digits, and
+//! anything else is the error. The same pass records which parts are already in normal form.
 //!
 //! `scanner!` writes one instance of the scanner per set of kernels, and every instance returns the same result on
 //! every input:
@@ -11,8 +11,7 @@
 //! - [`constant`] is a `const fn` instance with the kernels of [`scalar`], for the `parse_const` functions and the
 //!   literal macros;
 //! - `neon` on little-endian `aarch64`, and `sse2`, `ssse3` and `avx2` on `x86_64`, live in `simd` with their kernels.
-//!   A whole URN first goes through the compact scan of the last two and of `neon`, and their scanner takes what that
-//!   does not settle.
+//!   A whole URN first goes through the compact scan of the instance, and its scanner takes what that does not settle.
 //!
 //! [`runtime`] runs the instance of the CPU, or the `const` one in a build without `simd`, for `parse` and the
 //! component `parse` functions.
@@ -51,7 +50,7 @@ macro_rules! reject {
     }};
 }
 
-/// What a run kernel, a NID kernel or the compact scan found: where the run ends, and whether it is in normal form.
+/// What a run kernel or a NID kernel found: where the run ends, and whether it is in normal form.
 ///
 /// A run kernel skips the bytes of a class and the valid escapes between them. It stops at the first byte that is
 /// neither, or at the end of the text. A `%` there starts an escape without two hex digits after it. A NID kernel skips
@@ -178,8 +177,8 @@ const fn nid(bytes: &[u8], start: usize, end: NidEnd, run: Run, fault: &mut Synt
     Some(Scanned { end: i, normal: run.normal })
 }
 
-/// Writes one instance of the scanner, with `$nid` as the NID kernel, `$run` as the run kernel, `$($qualifier)*` in front
-/// of every `fn` and `$(#[$function])*` on it, and with the items after them, which a SIMD instance adds.
+/// Writes one instance of the scanner, with `$nid` as the NID kernel, `$run` as the run kernel, `$($qualifier)*` in
+/// front of every `fn` and `$(#[$function])*` on it, and with the items after them, which a SIMD instance adds.
 macro_rules! scanner {
     (
         $(#[$attribute:meta])* mod $name:ident,
@@ -297,9 +296,9 @@ macro_rules! scanner {
                 Some(Scanned { end: i, normal: run.normal })
             }
 
-            /// Scans the components from the NSS on and records the layout of the URN. The NID, `nid_len` bytes long, is
-            /// followed by its `:`, and `name` holds the flags of the scheme and the NID. `nss` is what the run kernel
-            /// finds from the byte after that `:`.
+            /// Scans the components from the NSS on and records the layout of the URN. The NID, `nid_len` bytes long,
+            /// is followed by its `:`, and `name` holds the flags of the scheme and the NID. `nss` is what the run
+            /// kernel finds from the byte after that `:`.
             #[inline]
             $(#[$function])*
             pub(crate) $($qualifier)* fn components(
@@ -416,8 +415,8 @@ cfg_if! {
             };
             use crate::scan::class::Class;
 
-            /// Whether the escapes of a component have upper-case hex digits, which this scanner does not know without a
-            /// scan.
+            /// Whether the escapes of a component have upper-case hex digits, which this scanner does not know without
+            /// a scan.
             pub(crate) const fn component(_bytes: &[u8], _class: Class) -> Option<bool> {
                 None
             }
@@ -454,9 +453,9 @@ pub(crate) const fn parse_nid(text: &str) -> Result<bool, SyntaxError> {
     }
 }
 
-/// Whether the escapes of the component `text` have upper-case hex digits, where a test of all its bytes at once settles
-/// it: every byte is in `class` or in a valid escape, and the first one is neither `/` nor `?`, which three of the four
-/// components may not start with. It is `None` where that is not so, and for text below 8 bytes.
+/// Whether the escapes of the component `text` have upper-case hex digits, where a test of all its bytes at once
+/// settles it: every byte is in `class` or in a valid escape, and the first one is neither `/` nor `?`, which three of
+/// the four components may not start with. It is `None` where that is not so, and for text below 8 bytes.
 #[inline]
 fn settled(text: &str, class: Class) -> Option<bool> {
     let bytes = text.as_bytes();

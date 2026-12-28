@@ -1,5 +1,5 @@
-//! Conformance to RFC 8141 over the cases of `cases`: syntax, normal form and equivalence. Every case runs through every
-//! constructor the feature set has.
+//! Conformance to RFC 8141 over the cases of `cases`: syntax, normal form and equivalence. Every case runs through
+//! every constructor the feature set has.
 
 use std::{
     ops::Deref,

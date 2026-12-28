@@ -2,9 +2,9 @@
 //!
 //! RFC 8141 section 3.1 lets only `urn`, the NID and the hex digits of `%XX` differ in case between equivalent URNs.
 //! Percent-encoded characters are not decoded, and the r-, q- and f-components are ignored. These methods follow that
-//! section and no rule of a namespace, which `Urn::normalized_for_namespace` applies. The normal form takes its hex case
-//! from the `rfc8141` module of pct. Equivalence writes no normal form: it compares the two texts as they are, 16 bytes at
-//! a time.
+//! section and no rule of a namespace, which `Urn::normalized_for_namespace` applies. The hex case of the normal form
+//! comes from `normalize` in `words` for a text of up to 128 bytes, and from the `rfc8141` module of pct for a longer
+//! one. Equivalence writes no normal form: it compares the two texts as they are, 16 bytes at a time.
 
 #[cfg(feature = "alloc")]
 use alloc::{borrow::Cow, string::String};
@@ -22,8 +22,8 @@ use crate::{
 use crate::{layout::Layout, words::normalize};
 
 impl<S: Deref<Target = str>> Urn<S> {
-    /// Whether the text is already in RFC 8141 normal form: `urn` and the NID in lower case, and the hex digits of every
-    /// escape in upper case. The scan recorded it, so this reads one flag.
+    /// Whether the text is already in RFC 8141 normal form: `urn` and the NID in lower case, and the hex digits of
+    /// every escape in upper case. The scan recorded it, so this reads one flag.
     ///
     /// ```
     /// use urn_rs::Urn;
@@ -97,9 +97,9 @@ impl<S: Deref<Target = str>> Urn<S> {
     }
 }
 
-/// Whether two assigned names of equal length have equal normal forms. The NSS of `left` starts at `nss`, and `respelled`
-/// says whether one of the two NSSs has an escape in lower case. It is out of line, so that the compare of two normal
-/// forms is not a part of a larger function.
+/// Whether two assigned names of equal length have equal normal forms. The NSS of `left` starts at `nss`, and
+/// `respelled` says whether one of the two NSSs has an escape in lower case. It is out of line, so that the compare of
+/// two normal forms is not a part of a larger function.
 #[inline(never)]
 fn equal_forms(left: &[u8], right: &[u8], nss: usize, respelled: bool) -> bool {
     if respelled {
@@ -129,20 +129,20 @@ fn equal_names(left: &[u8], right: &[u8], nss: usize) -> bool {
     left_rest.is_empty() || (left_rest.len() <= 8 || same(len - left_rest.len())) && same(len - 8)
 }
 
-/// Whether the words of two assigned names at `at` are equal but for the case that equivalence ignores. The NSS of `left`
-/// starts at `nss`. Where that of `right` starts at another place, a `:` stands against another character.
+/// Whether the words of two assigned names at `at` are equal but for the case that equivalence ignores. The NSS of
+/// `left` starts at `nss`. Where that of `right` starts at another place, a `:` stands against another character.
 ///
-/// Two characters of a URN that differ by the case bit alone are one letter in both cases. In the NSS that letter must be
-/// one of the two characters after a `%`, which starts an escape, because the scanner checked every one. The other name
-/// has its `%` at the same places, since no other character of a URN differs from a `%` by the case bit.
+/// Two characters of a URN that differ by the case bit alone are one letter in both cases. In the NSS that letter must
+/// be one of the two characters after a `%`, which starts an escape, because the scanner checked every one. The other
+/// name has its `%` at the same places, since no other character of a URN differs from a `%` by the case bit.
 #[inline]
 fn equal_words(left: &[u8], right: &[u8], at: usize, nss: usize) -> bool {
     let difference = word(left, at) ^ word(right, at);
     if difference == 0 {
         return true;
     }
-    // The high bit of each byte of the word that has a `%` the given number of bytes before it. The first word of a name
-    // holds no digit of an escape, and there is none before it.
+    // The high bit of each byte of the word that has a `%` the given number of bytes before it. The first word of a
+    // name holds no digit of an escape, and there is none before it.
     let after_percent = |back: usize| at.checked_sub(back).map_or(0, |at| equal(word(left, at), b'%'));
     let ignored = after_percent(1) | after_percent(2) | before(nss, at);
     difference & !CASE == 0 && (difference << 2) & !ignored == 0

@@ -134,14 +134,14 @@ impl<S: Deref<Target = str>> Urn<S> {
     ///
     /// # Errors
     ///
-    /// The [`SyntaxError`] of the first component that breaks RFC 8141 section 2. In a NID, a disallowed character among
-    /// the first 33 is reported before the length and the hyphens. Text of 4 GiB or more is rejected too.
+    /// The [`SyntaxError`] of the first component that breaks RFC 8141 section 2. In a NID, a disallowed character
+    /// among the first 33 is reported before the length and the hyphens. Text of 4 GiB or more is rejected too.
     ///
     /// The error borrows nothing, so `?` turns it into any error type, and `text` is dropped. `Urn::try_from(string)`
     /// gives a rejected `String` back.
     ///
-    /// `text` is the storage itself, so a `String` is borrowed with `Urn::parse(string.as_str())`: a `&String` derefs to
-    /// `String` and does not compile.
+    /// `text` is the storage itself, so a `String` is borrowed with `Urn::parse(string.as_str())`: a `&String` derefs
+    /// to `String` and does not compile.
     pub fn parse(text: S) -> Result<Urn<S>, SyntaxError> {
         match scan::runtime::scan(text.as_bytes()) {
             Ok(layout) => Ok(Urn { text, layout }),
@@ -305,8 +305,8 @@ impl<'a> Urn<&'a str> {
         }
     }
 
-    /// The components, borrowed for as long as the text, so they outlive the `Urn`. The accessors, such as [`Urn::nss`],
-    /// borrow from the `Urn` itself.
+    /// The components, borrowed for as long as the text, so they outlive the `Urn`. The accessors, such as
+    /// [`Urn::nss`], borrow from the `Urn` itself.
     ///
     /// ```
     /// use urn_rs::Urn;

@@ -65,11 +65,11 @@ pub(crate) fn marks(text: &[u8], first: u8, second: u8) -> (u64, u64) {
     (firsts, seconds)
 }
 
-/// Writes the normal form of `text`, a URN, over it: the bytes before `lower_end` in lower case, and the two digits after
-/// every `%` in upper case.
+/// Writes the normal form of `text`, a URN, over it: the bytes before `lower_end` in lower case, and the two digits
+/// after every `%` in upper case.
 ///
-/// The last word overlaps the one before it when the length is no multiple of 8. It is made from the text as it was, and
-/// both hold the same bytes where they overlap. The shortest URN has 8 bytes.
+/// The last word overlaps the one before it when the length is no multiple of 8. It is made from the text as it was,
+/// and both hold the same bytes where they overlap. The shortest URN has 8 bytes.
 #[cfg(feature = "alloc")]
 pub(crate) fn normalize(text: &mut [u8], lower_end: usize) {
     /// The normal form of `word`, whose bytes in `lower` are before the end of the lower case, and whose bytes with a

@@ -133,8 +133,8 @@ impl<'a> QComponent<'a> {
         scan::parse_q_component(text).map(|normal| QComponent::scanned(text, normal))
     }
 
-    /// The `key=value` pairs, split at `&` and then at the first `=`. Empty pairs are skipped, a pair without `=` has no
-    /// value, and `+` is not read as a space. Nothing is decoded, and the pairs come in the order written.
+    /// The `key=value` pairs, split at `&` and then at the first `=`. Empty pairs are skipped, a pair without `=` has
+    /// no value, and `+` is not read as a space. Nothing is decoded, and the pairs come in the order written.
     ///
     /// ```
     /// use urn_rs::component::QComponent;

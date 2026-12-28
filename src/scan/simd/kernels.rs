@@ -247,8 +247,8 @@ macro_rules! whole {
             }
         }
 
-        /// Whether the escapes of a component of 8 bytes or more have upper-case hex digits, where every byte of it is in
-        /// `class` or in a valid escape. It is `None` where one is not, and where a longer text has an escape.
+        /// Whether the escapes of a component of 8 bytes or more have upper-case hex digits, where every byte of it is
+        /// in `class` or in a valid escape. It is `None` where one is not, and where a longer text has an escape.
         #[inline]
         $(#[$function])*
         pub(crate) fn component(bytes: &[u8], class: Class) -> Option<bool> {

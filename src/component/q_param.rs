@@ -60,8 +60,8 @@ impl<'a> QParam<'a> {
         Decode::new(self.text)
     }
 
-    /// Percent-encodes `text` as a key or a value. It escapes what a q-component may not hold, and `&`, `=` and `+` too,
-    /// since `&` and `=` delimit the pairs and a reader may take `+` for a space. A `%` becomes `%25`.
+    /// Percent-encodes `text` as a key or a value. It escapes what a q-component may not hold, and `&`, `=` and `+`
+    /// too, since `&` and `=` delimit the pairs and a reader may take `+` for a space. A `%` becomes `%25`.
     ///
     /// It borrows `text` when nothing needs encoding.
     ///

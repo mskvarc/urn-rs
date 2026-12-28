@@ -10,8 +10,8 @@ use crate::{
     words::{CASE, HIGH, all, word},
 };
 
-/// The high bit of each byte of `word` set where the byte is a hex digit in any case. A byte from 0x10 to 0x19, which no
-/// URN holds, counts as the digit 0x20 above it.
+/// The high bit of each byte of `word` set where the byte is a hex digit in any case. A byte from 0x10 to 0x19, which
+/// no URN holds, counts as the digit 0x20 above it.
 const fn hex_digits(word: u64) -> u64 {
     let lower = (word | CASE) & !HIGH;
     // No sum passes 0xFF, since each byte is below 0x80 and each addend at most 0x80, so no byte carries into the next.
