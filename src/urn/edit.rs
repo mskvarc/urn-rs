@@ -43,18 +43,32 @@ impl Urn<String> {
         let r = parts.r_component.map(|r| r.as_str());
         let q = parts.q_component.map(|q| q.as_str());
         let f = parts.f_component.map(|f| f.as_str());
-        let pieces = [
-            ["urn:", parts.nid.as_str()],
-            [":", parts.nss.as_str()],
-            written("?+", r),
-            written("?=", q),
-            written("#", f),
-        ];
-        let len = pieces.iter().flatten().map(|piece| piece.len()).sum();
+        let lengths = Lengths {
+            nid: parts.nid.as_str().len(),
+            nss: parts.nss.as_str().len(),
+            r: r.map(str::len),
+            q: q.map(str::len),
+        };
+        let with = |delimiter: &str, component: Option<&str>| component.map_or(0, |text| delimiter.len() + text.len());
+        let len = "urn:".len() + ":".len() + lengths.nid + lengths.nss + with("?+", r) + with("?=", q) + with("#", f);
         assert!(!too_long(len), "a URN of 4 GiB or more has no layout");
         let mut text = String::with_capacity(len);
-        for piece in pieces.iter().flatten() {
-            text.push_str(piece);
+        // One statement for each piece, so that the delimiters are single stores.
+        text.push_str("urn:");
+        text.push_str(parts.nid.as_str());
+        text.push(':');
+        text.push_str(parts.nss.as_str());
+        if let Some(r) = r {
+            text.push_str("?+");
+            text.push_str(r);
+        }
+        if let Some(q) = q {
+            text.push_str("?=");
+            text.push_str(q);
+        }
+        if let Some(f) = f {
+            text.push('#');
+            text.push_str(f);
         }
         let flags = Flags::SCHEME
             .with(Flags::when(parts.nid.is_lowercase(), Flags::NID))
@@ -62,12 +76,6 @@ impl Urn<String> {
             .with(Flags::when(parts.r_component.is_none_or(|r| r.is_normalized()), Flags::R))
             .with(Flags::when(parts.q_component.is_none_or(|q| q.is_normalized()), Flags::Q))
             .with(Flags::when(parts.f_component.is_none_or(|f| f.is_normalized()), Flags::F));
-        let lengths = Lengths {
-            nid: parts.nid.as_str().len(),
-            nss: parts.nss.as_str().len(),
-            r: r.map(str::len),
-            q: q.map(str::len),
-        };
         Urn {
             text,
             layout: Layout::compose(lengths, flags),
