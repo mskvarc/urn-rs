@@ -43,7 +43,7 @@ fn the_flags_record_which_parts_are_normal() {
     ];
     for (input, assigned_name, whole) in cases {
         let flags = scan(input.as_bytes()).unwrap().flags();
-        assert_eq!(flags.has(Flags::ASSIGNED_NAME_NORMAL), assigned_name, "{input}");
+        assert_eq!(flags.has(Flags::SCHEME.with(Flags::NID).with(Flags::NSS)), assigned_name, "{input}");
         assert_eq!(flags.has(Flags::NORMAL), whole, "{input}");
         assert_eq!(Urn::parse(input).unwrap().is_normalized(), whole, "{input}");
     }

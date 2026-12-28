@@ -46,8 +46,6 @@ impl Flags {
     pub(crate) const Q: Flags = Flags(1 << 4);
     /// The escapes of the f-component have upper-case hex digits.
     pub(crate) const F: Flags = Flags(1 << 5);
-    /// `urn:`, the NID and the NSS are in normal form.
-    pub(crate) const ASSIGNED_NAME_NORMAL: Flags = Flags::SCHEME.with(Flags::NID).with(Flags::NSS);
     /// The NSS and the components after it are in normal form.
     pub(crate) const COMPONENTS: Flags = Flags::NSS.with(Flags::R).with(Flags::Q).with(Flags::F);
     /// The whole text is in normal form.

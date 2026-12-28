@@ -8,22 +8,9 @@
 use alloc::{borrow::Cow, string::String};
 use core::ops::Deref;
 
-use crate::Urn;
+use crate::{Urn, urn::uuid_form::is_lowercase};
 
 impl<S: Deref<Target = str>> Urn<S> {
-    /// Whether the URN names a UUID: the NID is `uuid` in any case, and the NSS is the 36-character `8-4-4-4-12` hex
-    /// form in any case, which `Urn::to_uuid` reads as well.
-    fn names_uuid(&self) -> bool {
-        let is_uuid_byte = |(at, byte): (usize, u8)| {
-            if matches!(at, 8 | 13 | 18 | 23) {
-                byte == b'-'
-            } else {
-                byte.is_ascii_hexdigit()
-            }
-        };
-        self.nid() == "uuid" && self.nss().as_str().len() == 36 && self.nss().as_str().bytes().enumerate().all(is_uuid_byte)
-    }
-
     /// The normal form under the rules of the namespace: that of [`Urn::normalized`], and for a `uuid` URN the UUID in
     /// lower case too, after RFC 4122 section 3. No other namespace has a rule here.
     ///
@@ -49,12 +36,8 @@ impl<S: Deref<Target = str>> Urn<S> {
     /// ```
     #[must_use]
     pub fn normalized_for_namespace(&self) -> Urn<Cow<'_, str>> {
-        if self.names_uuid() && self.nss().as_str().bytes().any(|byte| byte.is_ascii_uppercase()) {
-            let owned = Urn {
-                text: String::from(self.as_str()),
-                layout: self.layout,
-            };
-            return owned.into_normalized_for_namespace().into_storage();
+        if self.uuid_text().and_then(is_lowercase) == Some(false) {
+            return Urn::respell(String::from(self.as_str()), self.layout, self.layout.nss().end).into_storage();
         }
         self.normalized()
     }
@@ -77,13 +60,11 @@ impl Urn<String> {
     /// ```
     #[must_use]
     pub fn into_normalized_for_namespace(self) -> Urn<String> {
-        let mut urn = self.into_normalized();
-        if urn.names_uuid()
-            && let Some(nss) = urn.text.get_mut(urn.layout.nss())
-        {
-            nss.make_ascii_lowercase();
+        if self.uuid_text().and_then(is_lowercase) == Some(false) {
+            let (layout, lower_end) = (self.layout, self.layout.nss().end);
+            return Urn::respell(self.text, layout, lower_end);
         }
-        urn
+        self.into_normalized()
     }
 }
 

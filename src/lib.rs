@@ -86,6 +86,7 @@ mod literal;
 mod parts;
 mod scan;
 mod urn;
+mod words;
 
 pub use crate::{parts::Parts, urn::Urn};
 

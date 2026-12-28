@@ -27,6 +27,8 @@ mod normalize;
 mod serde;
 #[cfg(feature = "uuid1")]
 mod uuid;
+#[cfg(any(feature = "alloc", feature = "uuid1"))]
+mod uuid_form;
 
 /// A URN after RFC 8141, valid by construction, with its text kept as written.
 ///

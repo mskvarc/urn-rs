@@ -6,12 +6,11 @@ use proptest::{
 };
 #[cfg(feature = "alloc")]
 use std::borrow::Cow;
-use std::{string::String, vec, vec::Vec};
+#[cfg(feature = "alloc")]
+use std::string::String;
+use std::{vec, vec::Vec};
 
-use crate::{
-    Urn,
-    urn::normalize::{WINDOW, equal_escapes},
-};
+use crate::{Urn, urn::normalize::equal_names};
 
 #[cfg(feature = "alloc")]
 #[test]
@@ -90,7 +89,7 @@ fn equivalent_pairs() {
 }
 
 /// The normal form of `text`, an NSS: the two hex digits after every `%` in upper case. It is the reference of
-/// `equal_escapes`.
+/// `equal_names`.
 fn normal(text: &[u8]) -> Vec<u8> {
     let mut normal = text.to_vec();
     let mut at = 0;
@@ -105,13 +104,16 @@ fn normal(text: &[u8]) -> Vec<u8> {
     normal
 }
 
-/// Checks `equal_escapes` on two NSSs of equal length, in both orders, against their normal forms, and returns what
-/// it gives.
+/// Checks `equal_names` on the names with two NSSs of equal length after the same NID in two cases, in both orders,
+/// against their normal forms, and returns what it gives.
 fn escapes_equal(left: &[u8], right: &[u8]) -> bool {
     let expected = normal(left) == normal(right);
-    let (left_text, right_text) = (String::from_utf8_lossy(left), String::from_utf8_lossy(right));
-    assert_eq!(equal_escapes(left, right), expected, "{left_text:?} {right_text:?}");
-    assert_eq!(equal_escapes(right, left), expected, "{right_text:?} {left_text:?}");
+    for (one, other) in [("urn:ex:", "urn:ex:"), ("urn:ex:", "URN:eX:"), ("urn:e-x-a-m-p-l-e:", "uRn:e-X-a-m-P-l-E:")] {
+        let (left, right) = ([one.as_bytes(), left].concat(), [other.as_bytes(), right].concat());
+        let (left_text, right_text) = (left.escape_ascii(), right.escape_ascii());
+        assert_eq!(equal_names(&left, &right, one.len()), expected, "{left_text} {right_text}");
+        assert_eq!(equal_names(&right, &left, one.len()), expected, "{right_text} {left_text}");
+    }
     expected
 }
 
@@ -119,7 +121,7 @@ fn escapes_equal(left: &[u8], right: &[u8]) -> bool {
 fn only_the_hex_digits_of_an_escape_ignore_case_at_every_place() {
     // Each length and place puts the escape, and each other byte, in every position of a window, across the windows
     // and in the bytes after the last one.
-    for len in 3..=3 * WINDOW + 2 {
+    for len in 3..=50 {
         for at in 0..=len - 3 {
             let with = |escape: &[u8; 3]| {
                 let mut text = vec![b'a'; len];
@@ -143,7 +145,6 @@ fn only_the_hex_digits_of_an_escape_ignore_case_at_every_place() {
             }
         }
     }
-    assert!(escapes_equal(b"", b""));
     assert!(escapes_equal(b"%c3%a9", b"%C3%A9"));
     assert!(!escapes_equal(b"G", b"g"));
 }
@@ -153,7 +154,7 @@ fn only_the_hex_digits_of_an_escape_ignore_case_at_every_place() {
 fn nss_pair() -> impl Strategy<Value = (Vec<u8>, Vec<u8>)> {
     let piece = select(["a", "F", "f", "A", "9", ":", "zz", "%af", "%AF", "%Af", "%aF", "%2f", "%2F", "%e9"].as_slice());
     let change = prop_oneof![8 => Just(0u8), 2 => Just(1), 1 => Just(2)];
-    (prop::collection::vec(piece, 0..=16), prop::collection::vec(change, 64)).prop_map(|(pieces, changes)| {
+    (prop::collection::vec(piece, 1..=16), prop::collection::vec(change, 64)).prop_map(|(pieces, changes)| {
         let left = pieces.concat().into_bytes();
         let right = left
             .iter()
@@ -171,7 +172,7 @@ fn nss_pair() -> impl Strategy<Value = (Vec<u8>, Vec<u8>)> {
 
 proptest! {
     #[test]
-    fn equal_escapes_follows_the_normal_forms((left, right) in nss_pair()) {
+    fn equal_names_follows_the_normal_forms((left, right) in nss_pair()) {
         escapes_equal(&left, &right);
     }
 }

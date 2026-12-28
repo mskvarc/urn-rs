@@ -7,11 +7,13 @@
 use alloc::string::String;
 use core::ops::Deref;
 
-use uuid::{Uuid, fmt::Hyphenated};
+use uuid::Uuid;
+#[cfg(feature = "alloc")]
+use uuid::fmt::Hyphenated;
 
-use crate::Urn;
 #[cfg(feature = "alloc")]
 use crate::layout::{Flags, Layout, Lengths};
+use crate::{Urn, urn::uuid_form::value};
 
 /// Writes `urn:uuid:` and the lower-case hyphenated form, and computes the layout with no scan.
 ///
@@ -62,9 +64,6 @@ impl<S: Deref<Target = str>> Urn<S> {
     /// ```
     #[must_use]
     pub fn to_uuid(&self) -> Option<Uuid> {
-        if self.nid() != "uuid" {
-            return None;
-        }
-        self.nss().as_str().parse().ok().map(Hyphenated::into_uuid)
+        self.uuid_text().and_then(value).map(Uuid::from_bytes)
     }
 }
