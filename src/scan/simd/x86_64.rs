@@ -419,6 +419,42 @@ pub(crate) fn avx2_nid(bytes: &[u8], start: usize) -> Run {
     )
 }
 
+/// The masks of the bytes of `window` that are `first`, and of those that are `second`.
+#[inline]
+#[target_feature(enable = "sse2")]
+fn both(window: &[u8; 16], first: __m128i, second: __m128i) -> (u64, u64) {
+    let chunk = load(window);
+    (mask(_mm_cmpeq_epi8(chunk, first)), mask(_mm_cmpeq_epi8(chunk, second)))
+}
+
+/// What [`words::marks`](crate::words::marks) gives, 16 bytes at a time.
+#[inline]
+#[target_feature(enable = "sse2")]
+pub(crate) fn marks_of(text: &[u8], first: u8, second: u8) -> (u64, u64) {
+    use crate::words;
+
+    let (windows, rest) = text.as_chunks::<16>();
+    let Some(last) = text.last_chunk() else {
+        return words::marks(text, first, second);
+    };
+    let (first, second) = (_mm_set1_epi8(first.cast_signed()), _mm_set1_epi8(second.cast_signed()));
+    let (mut firsts, mut seconds, mut at) = (0, 0, 0);
+    for window in windows.iter().take(4) {
+        let found = both(window, first, second);
+        firsts |= found.0 << at;
+        seconds |= found.1 << at;
+        at += 16;
+    }
+    if at < 64 && !rest.is_empty() {
+        // The last window ends at the end of the text. The bytes that the window before holds are shifted out.
+        let found = both(last, first, second);
+        let seen = 16 - rest.len();
+        firsts |= found.0 >> seen << at;
+        seconds |= found.1 >> seen << at;
+    }
+    (firsts, seconds)
+}
+
 /// The windows of a text of 8 to 64 bytes for the SSSE3 compact scan, which start where [`starts`] says.
 #[derive(Clone, Copy)]
 pub(crate) struct Text {

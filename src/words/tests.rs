@@ -2,7 +2,7 @@
 
 #[cfg(feature = "alloc")]
 use crate::words::normalize;
-use crate::words::{before, equal, word};
+use crate::words::{before, equal, marks, word};
 
 #[test]
 fn a_byte_is_found_at_every_place_beside_every_byte() {
@@ -13,6 +13,25 @@ fn a_byte_is_found_at_every_place_beside_every_byte() {
                 bytes[at] = wanted;
                 let expected = bytes.map(|byte| if byte == wanted { 0x80 } else { 0 });
                 assert_eq!(equal(u64::from_le_bytes(bytes), wanted), u64::from_le_bytes(expected), "{bytes:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_marks_of_a_text_are_those_of_its_first_64_bytes() {
+    for len in 0..=80usize {
+        for at in 0..=len {
+            for other in 0..=len.min(20) {
+                let mut text = std::vec![b'a'; len];
+                if let Some(byte) = text.get_mut(other) {
+                    *byte = b'=';
+                }
+                if let Some(byte) = text.get_mut(at) {
+                    *byte = b'&';
+                }
+                let mask = |wanted: u8| (0..64).zip(&text).fold(0u64, |mask, (at, &byte)| mask | u64::from(byte == wanted) << at);
+                assert_eq!(marks(&text, b'&', b'='), (mask(b'&'), mask(b'=')), "{len} {at} {other}");
             }
         }
     }

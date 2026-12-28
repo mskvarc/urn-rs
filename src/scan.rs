@@ -409,6 +409,7 @@ cfg_if! {
     } else {
         /// The run-time scanner: the `const` instance.
         pub(crate) mod runtime {
+            pub(crate) use crate::words::marks;
             pub(crate) use crate::scan::{
                 constant::{f_component, nss, q_component, r_component},
                 scan_const as scan,

@@ -215,6 +215,43 @@ fn pairs_split_at_ampersands_and_the_first_equals_sign() {
 }
 
 #[test]
+fn pairs_are_those_of_the_standard_library_from_either_end_at_every_length() {
+    for piece in ["k=v", "key", "a=b=c", "", "=", "a-key-of-some-length=and-a-value-of-more-than-eight-bytes"] {
+        for before in 0..=70 {
+            for after in [
+                "",
+                "&",
+                "&x",
+                "&=1&&y=2",
+                "&k=v&k=v&k=v&k=v&k=v&k=v&k=v&k=v&k=v&k=v&k=v&k=v&k=v&k=v&k=v&k=v&k=v",
+            ] {
+                let text = format!("q{}{piece}{after}", "a".repeat(before));
+                let expected: Vec<_> = text
+                    .split('&')
+                    .filter(|piece| !piece.is_empty())
+                    .map(|piece| piece.split_once('=').map_or((piece, None), |(key, value)| (key, Some(value))))
+                    .collect();
+                assert_eq!(pairs(&text), expected, "{text}");
+                // One pair from the end after each from the start, which has to drop what the iterator knows of the
+                // text.
+                let mut both = QComponent::parse(&text).unwrap().pairs();
+                let mut found = Vec::new();
+                let mut last = Vec::new();
+                while let Some((key, value)) = both.next() {
+                    found.push((key.as_str(), value.map(|value| value.as_str())));
+                    last.extend(both.next_back().map(|(key, value)| (key.as_str(), value.map(|value| value.as_str()))));
+                }
+                last.reverse();
+                found.extend(last);
+                assert_eq!(found, expected, "{text}");
+            }
+        }
+    }
+    let q = QComponent::parse("a=1&b").unwrap();
+    assert_eq!(format!("{:?}", q.pairs()), "QPairs { rest: \"a=1&b\" }");
+}
+
+#[test]
 fn decode_gives_the_bytes_and_borrows_when_it_can() {
     assert_eq!(Nss::parse("a%20b").unwrap().decode().collect::<Vec<u8>>(), b"a b");
     #[cfg(feature = "alloc")]

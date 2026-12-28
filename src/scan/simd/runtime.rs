@@ -10,7 +10,7 @@
 #[cfg(target_arch = "aarch64")]
 use crate::scan::simd::neon;
 #[cfg(target_arch = "x86_64")]
-use crate::scan::simd::{avx2, level::Level, sse2, ssse3};
+use crate::scan::simd::{avx2, level::Level, sse2, ssse3, x86_64};
 use crate::{
     error::{Reason, SyntaxError},
     layout::Layout,
@@ -71,6 +71,17 @@ pub(crate) fn scan(bytes: &[u8]) -> Result<Layout, SyntaxError> {
         None => Err(fault),
     }
 }
+
+/// The places of `first` and of `second` in the first 64 bytes of `text`, as [`words::marks`](crate::words::marks)
+/// gives them.
+#[cfg(target_arch = "x86_64")]
+#[inline]
+pub(crate) fn marks(text: &[u8], first: u8, second: u8) -> (u64, u64) {
+    // SAFETY: the build enables SSE2, as the assertion above checks.
+    unsafe { x86_64::marks_of(text, first, second) }
+}
+#[cfg(target_arch = "aarch64")]
+pub(crate) use crate::words::marks;
 
 dispatch! {
     /// Scans a whole URN and records its layout, or writes the error to `fault`, which the caller sets to

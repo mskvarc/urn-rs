@@ -267,6 +267,25 @@ fn the_digit_tables_are_exact() {
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn the_marks_of_a_text_are_those_from_its_words() {
+    use crate::{scan::simd::runtime, words};
+
+    for len in 0..=80usize {
+        for at in 0..=len {
+            let mut text = vec![b'a'; len];
+            if let Some(byte) = text.get_mut(len / 3) {
+                *byte = b'=';
+            }
+            if let Some(byte) = text.get_mut(at) {
+                *byte = b'&';
+            }
+            assert_eq!(runtime::marks(&text, b'&', b'='), words::marks(&text, b'&', b'='), "{len} {at}");
+        }
+    }
+}
+
 #[cfg(target_arch = "aarch64")]
 #[test]
 fn the_digits_from_zero_are_exact() {

@@ -36,6 +36,35 @@ pub(crate) const fn equal(word: u64, byte: u8) -> u64 {
     !others & HIGH
 }
 
+/// Masks of the first 64 bytes of `text`, which is ASCII, or of all of them where it has fewer: one bit for each byte
+/// that is `first`, and one for each that is `second`, the first byte lowest.
+#[inline]
+pub(crate) fn marks(text: &[u8], first: u8, second: u8) -> (u64, u64) {
+    /// The high bits of the bytes of `found`, which has no other bits, next to each other, that of the first byte
+    /// lowest. The factor moves the bit of byte `k` to bit `56 + k`, and no two products meet.
+    const fn gather(found: u64) -> u64 {
+        found.wrapping_mul(0x0002_0408_1020_4081) >> 56
+    }
+    let (words, rest) = text.as_chunks::<8>();
+    let (mut firsts, mut seconds, mut at) = (0, 0, 0);
+    for bytes in words.iter().take(8) {
+        let word = u64::from_le_bytes(*bytes);
+        firsts |= gather(equal(word, first)) << at;
+        seconds |= gather(equal(word, second)) << at;
+        at += 8;
+    }
+    if at < 64 && !rest.is_empty() {
+        // The last bytes, with those before them shifted out. The zeros that move in are neither of the two.
+        let word = match text.last_chunk() {
+            Some(bytes) => u64::from_le_bytes(*bytes) >> (64 - 8 * rest.len()),
+            None => rest.iter().rev().fold(0, |word, &byte| word << 8 | u64::from(byte)),
+        };
+        firsts |= gather(equal(word, first)) << at;
+        seconds |= gather(equal(word, second)) << at;
+    }
+    (firsts, seconds)
+}
+
 /// Writes the normal form of `text`, a URN, over it: the bytes before `lower_end` in lower case, and the two digits after
 /// every `%` in upper case.
 ///

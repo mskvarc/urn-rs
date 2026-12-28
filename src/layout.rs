@@ -23,9 +23,8 @@ pub(crate) struct Layout {
     /// From the lowest bit: the end of the NSS, and the end of the r-component, equal to that of the NSS when there is
     /// none, in 32 bits each.
     pub(crate) ends: u64,
-    /// From the lowest bit: the [`Flags`] in 8 bits, where one instruction tests each of them, the length of the NID in
-    /// 8, from 2 to 32, and in the upper 32 the end of the q-component, equal to that of the r-component when there is
-    /// none.
+    /// From the lowest bit: the [`Flags`] in 8 bits, the length of the NID in 8, from 2 to 32, and in the upper 32 the end
+    /// of the q-component, equal to that of the r-component when there is none.
     pub(crate) rest: NonZeroU64,
 }
 

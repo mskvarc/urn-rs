@@ -10,14 +10,18 @@ use core::{
     fmt,
     hash::{Hash, Hasher},
     iter::FusedIterator,
+    mem,
 };
 
 #[cfg(feature = "alloc")]
 use pct::rfc8141;
 
-use crate::component::{
-    Decode,
-    macros::{bytes, equality, text},
+use crate::{
+    component::{
+        Decode,
+        macros::{bytes, equality, text},
+    },
+    scan::runtime::marks,
 };
 
 /// A key or a value of a q-component pair, from [`QComponent::pairs`](crate::component::QComponent::pairs). It may be
@@ -76,56 +80,132 @@ impl<'a> QParam<'a> {
 }
 
 /// The pairs of a q-component, from [`QComponent::pairs`](crate::component::QComponent::pairs).
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct QPairs<'a> {
-    /// The pairs not yet taken, from either end.
-    rest: &'a str,
+    /// The text of the q-component.
+    text: &'a str,
+    /// Where the first pair not yet taken starts, or a place past `end` when none is left.
+    start: usize,
+    /// Where the last pair not yet taken ends.
+    end: usize,
+    /// The place that the lowest bit of the two masks stands for. The masks tell of 64 bytes from there.
+    base: usize,
+    /// Where pairs that are not yet taken end: at a `&`, or at the end of the text. Zero when the next pair needs new
+    /// masks.
+    ends: u64,
+    /// The `=` of the pairs that are not yet taken.
+    separators: u64,
 }
 
 impl<'a> QPairs<'a> {
     /// The pairs of the q-component text `text`.
     pub(crate) const fn new(text: &'a str) -> QPairs<'a> {
-        QPairs { rest: text }
+        QPairs {
+            text,
+            start: 0,
+            end: text.len(),
+            base: 0,
+            ends: 0,
+            separators: 0,
+        }
+    }
+
+    /// The pairs not yet taken, as one text.
+    fn rest(&self) -> &'a str {
+        self.text.get(self.start..self.end).unwrap_or_default()
+    }
+
+    /// Makes the masks from the first pair on, and gives the place where it ends and that of its first `=` where they
+    /// do not hold its end.
+    fn look(&mut self) -> Option<(usize, Option<usize>)> {
+        let rest = self.rest().as_bytes();
+        self.base = self.start;
+        (self.ends, self.separators) = marks(rest, b'&', b'=');
+        if rest.len() < 64 {
+            self.ends |= 1 << rest.len();
+        }
+        (self.ends == 0).then(|| self.beyond())
+    }
+
+    /// Where the first pair ends, and where its first `=` is, when the masks from its start hold no end.
+    #[cold]
+    fn beyond(&self) -> (usize, Option<usize>) {
+        let from = self.start + 64;
+        let place = |to: usize, character: char| Some(from + self.text.get(from..to)?.find(character)?);
+        let end = place(self.end, '&').unwrap_or(self.end);
+        let separator = lowest(self.separators).map(|at| self.start + at);
+        (end, separator.or_else(|| place(end, '=')))
+    }
+
+    /// The text from `start` to `end` as a pair, whose first `=` is at `separator`.
+    #[inline]
+    fn pair(&self, start: usize, end: usize, separator: Option<usize>) -> (QParam<'a>, Option<QParam<'a>>) {
+        let param = |start: usize, end: usize| QParam {
+            text: self.text.get(start..end).unwrap_or_default(),
+        };
+        match separator {
+            Some(at) => (param(start, at), Some(param(at + 1, end))),
+            None => (param(start, end), None),
+        }
     }
 }
 
-/// The pair `piece`, split at its first `=`.
-fn pair(piece: &str) -> (QParam<'_>, Option<QParam<'_>>) {
-    match piece.split_once('=') {
-        Some((key, value)) => (QParam { text: key }, Some(QParam { text: value })),
-        None => (QParam { text: piece }, None),
+/// The place of the lowest bit of `mask`, if it has one.
+#[inline]
+fn lowest(mask: u64) -> Option<usize> {
+    (mask != 0).then(|| mask.trailing_zeros() as usize)
+}
+
+// The masks follow from the text, so the output is the text of the pairs not yet taken alone.
+impl fmt::Debug for QPairs<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("QPairs").field("rest", &self.rest()).finish()
     }
 }
 
 impl<'a> Iterator for QPairs<'a> {
     type Item = (QParam<'a>, Option<QParam<'a>>);
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        loop {
-            if self.rest.is_empty() {
-                return None;
-            }
-            let (piece, rest) = self.rest.split_once('&').unwrap_or((self.rest, ""));
-            self.rest = rest;
-            if !piece.is_empty() {
-                return Some(pair(piece));
+        while self.start <= self.end {
+            let long = if self.ends == 0 { self.look() } else { None };
+            let (end, separator) = long.unwrap_or_else(|| {
+                let at = self.ends.trailing_zeros();
+                let separator = lowest(self.separators).map(|at| self.base + at);
+                let end = self.base + at as usize;
+                self.ends &= self.ends - 1;
+                // The bits above that of the end, which may be the highest one.
+                self.separators &= !1 << at;
+                (end, separator.filter(|&separator| separator < end))
+            });
+            let start = self.start;
+            self.start = end + 1;
+            if start < end {
+                return Some(self.pair(start, end, separator));
             }
         }
+        None
     }
 }
 
 impl DoubleEndedIterator for QPairs<'_> {
     fn next_back(&mut self) -> Option<Self::Item> {
-        loop {
-            if self.rest.is_empty() {
-                return None;
-            }
-            let (rest, piece) = self.rest.rsplit_once('&').unwrap_or(("", self.rest));
-            self.rest = rest;
-            if !piece.is_empty() {
-                return Some(pair(piece));
+        while self.start <= self.end {
+            let end = self.end;
+            let start = if let Some(at) = self.rest().rfind('&') {
+                // The masks stay right, because the pair before this one ends at the `&`.
+                self.end = self.start + at;
+                self.end + 1
+            } else {
+                mem::replace(&mut self.start, end + 1)
+            };
+            if start < end {
+                let piece = self.text.get(start..end).unwrap_or_default();
+                return Some(self.pair(start, end, piece.find('=').map(|at| start + at)));
             }
         }
+        None
     }
 }
 
