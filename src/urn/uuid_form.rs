@@ -62,7 +62,12 @@ pub(super) fn value(text: &[u8; 36]) -> Option<[u8; 16]> {
 impl<S: Deref<Target = str>> Urn<S> {
     /// The NSS of a URN whose NID is `uuid` in any case and whose NSS is as long as the hex form.
     pub(super) fn uuid_text(&self) -> Option<&[u8; 36]> {
-        if self.layout.nid_len() != 4 || self.layout.assigned_name_len() != 45 {
+        /// The length of the NID, and of the assigned name, `urn:uuid:` and the hex form.
+        const LENGTHS: (usize, usize) = (4, 45);
+
+        // One test of both, since the length of the NID alone changes from URN to URN with no pattern.
+        let (nid, name) = (self.layout.nid_len(), self.layout.assigned_name_len());
+        if nid ^ LENGTHS.0 | name ^ LENGTHS.1 != 0 {
             return None;
         }
         let (_, rest) = self.as_str().as_bytes().split_first_chunk::<4>()?;
