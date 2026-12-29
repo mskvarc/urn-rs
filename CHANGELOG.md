@@ -1,5 +1,33 @@
 # Changelog
 
+## [2.1.1](https://github.com/mskvarc/urn-rs/compare/v2.1.0...v2.1.1) - 2026-12-29
+
+### Changes
+
+#### ⚡ Performance
+
+- **urn:** avoid a mispredicted branch for uuids
+- **layout:** pack layouts without a zero check
+- **scan:** parse short urns faster on sse2
+- **component:** split pairs 64 bytes at a time
+- **scan:** don't read long urns twice
+- compare and normalise 8 bytes at a time
+- **scan:** parse short plain urns with one lookup
+- **urn:** copy less when composing a urn
+
+#### 📚 Documentation
+
+- rewrite readme, add pages and examples
+- correct and rewrap comments
+
+#### 🧪 Tests
+
+- **urn:** normalise escapes around 128 bytes
+
+#### 🧹 Chores
+
+- update dependencies
+
 ## [2.1.0](https://github.com/mskvarc/urn-rs/compare/v2.0.0...v2.1.0) - 2026-12-26
 
 ### Highlights
