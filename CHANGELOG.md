@@ -20,6 +20,10 @@
 - rewrite readme, add pages and examples
 - correct and rewrap comments
 
+#### 👷 CI
+
+- bump taiki-e/install-action from 2.91.6 to 2.91.9
+
 #### 🧪 Tests
 
 - **urn:** normalise escapes around 128 bytes
