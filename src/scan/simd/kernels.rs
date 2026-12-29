@@ -215,7 +215,7 @@ macro_rules! whole {
         nid = $nid:path,
         marked = $marked:ident $(,)?
     ) => {
-        use crate::scan::simd::compact::{self, Packed};
+        use crate::scan::simd::compact;
 
         /// Scans a whole URN and records its layout, or writes the error to `fault`. A URN of up to 64 bytes that the
         /// compact scan settles needs no call. Every other text ends in the call of one function, so this one saves no
@@ -278,14 +278,14 @@ macro_rules! whole {
         #[inline(never)]
         $(#[$function])*
         fn regular(bytes: &[u8], fault: &mut SyntaxError) -> Option<Packed> {
-            scan_with(bytes, fault).map(Packed::new)
+            scan_with(bytes, fault)
         }
 
         /// Scans the components of a URN with the regular scan. The bytes of the NSS before `from` are in its class.
         #[inline(never)]
         $(#[$function])*
         fn rest(bytes: &[u8], nid_len: usize, name: Flags, from: usize, fault: &mut SyntaxError) -> Option<Packed> {
-            components(bytes, nid_len, name, $run(bytes, from, Class::Path), fault).map(Packed::new)
+            components(bytes, nid_len, name, $run(bytes, from, Class::Path), fault)
         }
 
         /// Scans the components of a URN of up to 64 bytes from its marks, and runs the regular scan for the error of
@@ -328,7 +328,7 @@ macro_rules! whole {
             } else {
                 Run { end, normal: true }
             };
-            components(bytes, nid_len, name, nss, fault).map(Packed::new)
+            components(bytes, nid_len, name, nss, fault)
         }
     };
     (@inline { $inline:expr } { $apart:expr }) => {

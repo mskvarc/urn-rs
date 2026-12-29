@@ -192,7 +192,7 @@ macro_rules! scanner {
         pub(crate) mod $name {
             use crate::{
                 error::{Component, Reason, SyntaxError},
-                layout::{Flags, Layout, too_long},
+                layout::{Flags, Layout, Packed, too_long},
                 scan::{NidEnd, Run, Scanned, class::Class, error, nid, question, scheme, unexpected},
             };
 
@@ -307,7 +307,7 @@ macro_rules! scanner {
                 name: Flags,
                 nss: Run,
                 fault: &mut SyntaxError,
-            ) -> Option<Layout> {
+            ) -> Option<Packed> {
                 let len = bytes.len();
                 let nss = tri!(nss_of(bytes, nid_len + 5, nss, fault));
                 let mut flags = name.with(Flags::when(nss.normal, Flags::NSS));
@@ -335,14 +335,14 @@ macro_rules! scanner {
                 } else {
                     flags = flags.with(Flags::F);
                 }
-                Some(Layout::new(nid_len, nss.end, r_end, q_end, flags))
+                Some(Packed::new(Layout::new(nid_len, nss.end, r_end, q_end, flags)))
             }
 
             /// Scans a whole URN and records its layout, or writes the error to `fault`, which the caller sets to
             /// [`Reason::NotUrn`].
             #[inline]
             $(#[$function])*
-            pub(crate) $($qualifier)* fn scan_with(bytes: &[u8], fault: &mut SyntaxError) -> Option<Layout> {
+            pub(crate) $($qualifier)* fn scan_with(bytes: &[u8], fault: &mut SyntaxError) -> Option<Packed> {
                 let len = bytes.len();
                 if too_long(len) {
                     reject!(fault = error(0, Reason::TooLong));
@@ -372,7 +372,7 @@ scanner!(
 pub(crate) const fn scan_const(bytes: &[u8]) -> Result<Layout, SyntaxError> {
     let mut fault = error(0, Reason::NotUrn);
     match constant::scan_with(bytes, &mut fault) {
-        Some(layout) => Ok(layout),
+        Some(packed) => Ok(packed.layout()),
         None => Err(fault),
     }
 }

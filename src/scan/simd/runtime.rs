@@ -13,8 +13,8 @@ use crate::scan::simd::neon;
 use crate::scan::simd::{avx2, level::Level, sse2, ssse3, x86_64};
 use crate::{
     error::{Reason, SyntaxError},
-    layout::Layout,
-    scan::{Scanned, class::Class, simd::compact::Packed},
+    layout::{Layout, Packed},
+    scan::{Scanned, class::Class},
 };
 
 // `scan.rs` builds this module on `aarch64` only with NEON and on `x86_64` only with SSE2. The calls below rely on it.

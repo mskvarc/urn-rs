@@ -3,7 +3,7 @@
 //! A [`Layout`] holds the ends of the components and one flag byte. Every range of a URN's text comes from here, from
 //! positions the scan or a constructor checked, so a slice of the text by such a range is always in bounds.
 
-use core::{num::NonZeroU64, ops::Range};
+use core::{num::NonZeroU128, ops::Range};
 
 /// Whether a text of `len` bytes is too long for a [`Layout`], whose positions are `u32`. The scan rejects such text
 /// before it records any position. The compare runs on `u64`, where a 32-bit `usize` cannot pass the bound.
@@ -16,16 +16,42 @@ pub(crate) const fn too_long(len: usize) -> bool {
 /// The NID starts at byte 4, after `urn:`, and the NSS one byte after the NID. An r-component exists when
 /// `r_end > nss_end`, and starts 2 bytes after `nss_end`, after `?+`. A q-component exists when `q_end > r_end`, and
 /// starts after `?=`. An f-component exists when `q_end` is less than the length, and starts after `#`.
-///
-/// The second word is never zero, so an `Option` of a `Layout` is two words as well.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Layout {
     /// From the lowest bit: the end of the NSS, and the end of the r-component, equal to that of the NSS when there is
     /// none, in 32 bits each.
-    pub(crate) ends: u64,
-    /// From the lowest bit: the [`Flags`] in 8 bits, the length of the NID in 8, from 2 to 32, and in the upper 32 the
-    /// end of the q-component, equal to that of the r-component when there is none.
-    pub(crate) rest: NonZeroU64,
+    ends: u64,
+    /// From the lowest bit: the [`Flags`] in 8 bits, the length of the NID in 8, from 2 to 32, the bit
+    /// [`NOT_ZERO`](Layout::NOT_ZERO), and in the upper 32 the end of the q-component, equal to that of the r-component
+    /// when there is none.
+    rest: u64,
+}
+
+/// A [`Layout`] as one number that is never 0, with its first word in the lower half. The scan returns it, since a
+/// function gives an `Option` of it in two registers and can end with a call of another one that does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Packed(NonZeroU128);
+
+impl Packed {
+    /// `layout` as one number.
+    #[inline]
+    pub(crate) const fn new(layout: Layout) -> Packed {
+        let number = (layout.rest as u128) << 64 | layout.ends as u128;
+        Packed(match NonZeroU128::new(number) {
+            Some(number) => number,
+            None => NonZeroU128::MAX,
+        })
+    }
+
+    /// The layout.
+    #[inline]
+    #[expect(clippy::cast_possible_truncation, reason = "each half of the number is a word")]
+    pub(crate) const fn layout(self) -> Layout {
+        Layout {
+            ends: self.0.get() as u64,
+            rest: (self.0.get() >> 64) as u64,
+        }
+    }
 }
 
 /// One bit per part of a URN, set when that part is already in RFC 8141 normal form: `urn` and the NID in lower case,
@@ -98,18 +124,18 @@ pub(crate) const fn position(index: usize) -> u32 {
 }
 
 impl Layout {
+    /// A bit of `rest` that is always set. The length of the NID keeps a layout from being 0 too, but the compiler can
+    /// tell only from this bit, and a [`Packed`] is then made without a test.
+    const NOT_ZERO: u64 = 1 << 16;
+
     /// The layout of a URN whose NID is `nid_len` bytes long, with the given component ends and flags.
     ///
     /// `nid_len` is from 2 to 32, and the ends come from a text that is not [`too_long`].
     #[inline]
     pub(crate) const fn new(nid_len: usize, nss_end: usize, r_end: usize, q_end: usize, flags: Flags) -> Layout {
-        let rest = flags.0 as u64 | (nid_len as u64) << 8 | (position(q_end) as u64) << 32;
         Layout {
             ends: position(nss_end) as u64 | (position(r_end) as u64) << 32,
-            rest: match NonZeroU64::new(rest) {
-                Some(rest) => rest,
-                None => NonZeroU64::MIN,
-            },
+            rest: flags.0 as u64 | (nid_len as u64) << 8 | Layout::NOT_ZERO | (position(q_end) as u64) << 32,
         }
     }
 
@@ -138,7 +164,7 @@ impl Layout {
     #[expect(clippy::cast_possible_truncation, reason = "the flags are the lowest 8 bits")]
     #[inline]
     pub(crate) const fn flags(&self) -> Flags {
-        Flags(self.rest.get() as u8)
+        Flags(self.rest as u8)
     }
 
     /// The end of the NSS.
@@ -156,7 +182,7 @@ impl Layout {
     /// The end of the q-component, or of the r-component when there is none.
     #[inline]
     const fn q_end(&self) -> usize {
-        (self.rest.get() >> 32) as usize
+        (self.rest >> 32) as usize
     }
 
     /// This layout with other flags.
@@ -168,7 +194,7 @@ impl Layout {
     /// The length of the NID.
     #[inline]
     pub(crate) const fn nid_len(&self) -> usize {
-        (self.rest.get() >> 8) as usize & 0xFF
+        (self.rest >> 8) as usize & 0xFF
     }
 
     /// The range of the NID.

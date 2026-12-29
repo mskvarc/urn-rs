@@ -6,12 +6,13 @@ use std::{format, vec, vec::Vec};
 
 use crate::{
     error::{Reason, SyntaxError},
+    layout::Packed,
     scan::{
         class::{HEX, NID, PATH, is},
         scalar::{nid_table, run_table, tests::CLASSES},
         scan_const,
         simd::{
-            compact::{Marks, Packed, long_nid, marked, nid as nid_of, start as start_of},
+            compact::{Marks, long_nid, marked, nid as nid_of, start as start_of},
             padded,
             starts,
             tests::{ComponentKernel, Scanner, components, scanners},

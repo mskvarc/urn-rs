@@ -11,42 +11,10 @@
 //! the regular scan runs on what it does not accept, so that scan finds every error. The tests check that both give the
 //! same layout.
 
-use core::num::{NonZeroU64, NonZeroU128};
-
 use crate::{
-    layout::{Flags, Layout, too_long},
+    layout::{Flags, Layout, Packed, too_long},
     scan::{Run, URN, class::Class, scheme},
 };
-
-/// A [`Layout`] as one number, its first word in the lower half. A function returns an `Option` of it in two registers,
-/// and can end with a call of another one that does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Packed(NonZeroU128);
-
-impl Packed {
-    /// `layout` as one number.
-    #[inline]
-    pub(crate) const fn new(layout: Layout) -> Packed {
-        let number = (layout.rest.get() as u128) << 64 | layout.ends as u128;
-        Packed(match NonZeroU128::new(number) {
-            Some(number) => number,
-            None => NonZeroU128::MIN,
-        })
-    }
-
-    /// The layout.
-    #[inline]
-    #[expect(clippy::cast_possible_truncation, reason = "each half of the number is a word")]
-    pub(crate) const fn layout(self) -> Layout {
-        Layout {
-            ends: self.0.get() as u64,
-            rest: match NonZeroU64::new((self.0.get() >> 64) as u64) {
-                Some(rest) => rest,
-                None => NonZeroU64::MIN,
-            },
-        }
-    }
-}
 
 /// The first 4 bytes of `bytes` as a little-endian word, if they are `urn:` in any case. It also lets a byte 0x1A pass
 /// for the `:`, which differs from it by the case bit alone and which no component may hold, so the class of the bytes

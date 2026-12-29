@@ -6,6 +6,7 @@ use std::{vec, vec::Vec};
 
 use crate::{
     error::SyntaxError,
+    layout::Packed,
     scan::{
         Run,
         class::{CLASS, Class, NID, PATH, is},
@@ -22,7 +23,6 @@ use crate::{
             },
         },
         simd::{
-            compact::Packed,
             escapes::Escapes,
             nibbles::{DIGITS, HEX_DIGIT, IN_NID, LOWER_DIGIT, NID_CASE, UPPER, WHOLE},
         },
