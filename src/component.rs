@@ -62,7 +62,7 @@ component!(
     struct Nss,
     parse_const = parse_nss_const,
     encoder = encode_nss,
-    also = "It escapes `/` too, which separates the levels of a hierarchical NSS: encode each level on its own and join them with `/`. It keeps `:`, which an NSS may hold and which many namespaces split at, so an id that holds one adds a level to `urn:ngsi-ld:Building:{id}`. Where that matters, replace `:` with `%3A` in the result."
+    also = "It escapes `/` too, which separates the levels of a hierarchical NSS: encode each level on its own and join them with `/`. It keeps `:`, which an NSS may hold and which many namespaces split at, so an id that holds one adds a level to `urn:example:report:{id}`. Where that matters, replace `:` with `%3A` in the result."
 );
 
 impl<'a> Nss<'a> {

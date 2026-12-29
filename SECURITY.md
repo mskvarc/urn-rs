@@ -1,12 +1,16 @@
 # Security Policy
 
+## Supported Versions
+
+Only the latest version gets security fixes. Fixes are not backported, so update to the latest version to get them.
+
 ## Reporting a Vulnerability
 
 Do not report security issues through public issues, pull requests or discussions.
 
 Report them privately through GitHub, using [Report a vulnerability](https://github.com/mskvarc/urn-rs/security/advisories/new).
 
-The crate parses untrusted input, so this covers memory unsafety, and any text that makes a parse panic, loop without end or allocate without bound.
+The crate reads untrusted input. Memory unsafety is a vulnerability, and so is a parse that panics, never ends or allocates without bound. An `encode` function that doesn't escape a character it has to escape is one too, because the text could then add a part to the URN. `Nss::encode` keeps a `:` on purpose, as its documentation says, so that isn't one.
 
 Include the crate version, the enabled Cargo features, the target and any `RUSTFLAGS` (the SIMD kernels differ by CPU), a description of the issue and its impact, and steps or a minimal code sample that reproduce it.
 

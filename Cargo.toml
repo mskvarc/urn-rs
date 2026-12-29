@@ -11,12 +11,14 @@ readme = "README.md"
 description = "RFC 8141 URNs: parse, compare, normalise and build them over any string storage, with typed components, literals checked at compile time, and a no_std SIMD parser that never allocates."
 keywords = ["urn", "uri", "rfc8141", "identifier", "parser"]
 categories = ["parser-implementations", "encoding", "no-std", "no-std::no-alloc", "web-programming"]
-include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE-APACHE.md", "/LICENSE-MIT.md"]
+include = ["/src", "/examples", "/README.md", "/CHANGELOG.md", "/LICENSE-APACHE.md", "/LICENSE-MIT.md"]
 autobenches = false
 
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
+# Shows the lines of `examples/` that use an item below its documentation.
+cargo-args = ["-Zunstable-options", "-Zrustdoc-scrape-examples"]
 
 [features]
 default = ["std"]
@@ -58,6 +60,36 @@ required-features = ["serde", "alloc"]
 
 [[test]]
 name = "uuid"
+required-features = ["uuid1", "alloc"]
+
+[[example]]
+name = "build_urn"
+required-features = ["alloc"]
+
+[[example]]
+name = "from_urn"
+required-features = ["alloc"]
+
+[[example]]
+name = "isbn"
+required-features = ["alloc"]
+
+[[example]]
+name = "map_key"
+required-features = ["alloc"]
+
+[[example]]
+name = "query_parameters"
+required-features = ["alloc"]
+
+[[example]]
+name = "read_json"
+required-features = ["serde", "alloc"]
+# In a crate with dev-dependencies, one example has to ask for this, and then rustdoc shows all of them.
+doc-scrape-examples = true
+
+[[example]]
+name = "uuids"
 required-features = ["uuid1", "alloc"]
 
 [[bench]]

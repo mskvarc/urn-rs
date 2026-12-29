@@ -55,11 +55,12 @@ Each check below runs in CI and must pass with no warnings. The commands use the
 | Clippy | `cargo clippy --all-targets --all-features --locked -- -D warnings`, and again with `--manifest-path fuzz/Cargo.toml --all-targets` for the fuzz workspace |
 | Clippy per build | `cargo clippy --all-targets --no-default-features --features "<set>" --locked -- -D warnings`, once for each set: none, `alloc`, `serde`, `uuid1` and `alloc,serde`; then under `RUSTFLAGS="--cfg urn_rs_scalar"` with `--all-features` and with `--no-default-features` |
 | Tests | `cargo test --all-features --locked`, and once more under `RUSTFLAGS="--cfg urn_rs_scalar"` |
+| Examples | `cargo run --all-features --locked --example NAME` for each file in `examples/` |
 | Tests per build | `cargo test --no-default-features --features "<set>" --locked`, once for each set: none, `alloc`, `serde`, `uuid1` and `alloc,serde,uuid1` |
 | `no_std` | `cargo build --no-default-features --target thumbv7em-none-eabihf --locked`, and again with `--features alloc,serde,uuid1` |
 | MSRV | `cargo +1.89.0 check --all-features --lib --locked`, and again with `--no-default-features` in place of `--all-features` |
 | Rustdoc | `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --locked`, and again with `--no-default-features` in place of `--all-features` |
-| Rustdoc as docs.rs builds it | `RUSTDOCFLAGS="-D warnings --cfg docsrs" cargo +nightly-2026-09-25 doc --no-deps --all-features --locked` |
+| Rustdoc as docs.rs builds it | `RUSTDOCFLAGS="-D warnings --cfg docsrs" cargo +nightly-2026-09-25 doc --no-deps --all-features --locked -Zunstable-options -Zrustdoc-scrape-examples` |
 | SemVer | `cargo semver-checks check-release --all-features` |
 | Licences, advisories, bans and sources | `cargo deny check` |
 | Unused dependencies | `cargo machete` |
@@ -77,11 +78,12 @@ The lint levels in `Cargo.toml`, `fuzz/Cargo.toml`, `clippy.toml`, `rustfmt.toml
 - The fuzz targets live in `fuzz/`, a cargo workspace of its own that builds on nightly. Run one with `cargo +nightly-2026-09-25 fuzz run <target> -- -dict=fuzz/urn.dict`, for `parse_any`, `normalize_any`, `compose_any`, `percent_any` and `kernels_any`. A change to the scanner or an encoder runs the fuzz targets it reaches for a few minutes.
 - `cargo mutants --all-features` finds no mutant that the tests miss. `.cargo/mutants.toml` lists the ones no test can catch, each with the reason. When an edit moves a line listed there, check that the reason still holds, then update the line and column.
 - The benchmarks are `cargo bench --bench parse` for the operations of this crate and `cargo bench --bench compare` against urn-rs 1.0.0 and other parsers. A change meant to make something faster shows a benchmark before and after it.
+- A change to a SIMD kernel or to a rule of the parser also corrects the page about it, [the SIMD code](docs/simd.md) or [the standards](docs/standards.md).
 
 ## Dependencies
 
 - Before writing new functionality, look for a well-maintained crate that already does it.
-- Every downstream build pays for a dependency. The default build depends on `pct` alone, which does the percent-encoding, and every other dependency sits behind a feature. When a dependency's default features pull in something the crate doesn't use, or `std`, set `default-features = false` and list only the features it needs.
+- Every downstream build pays for a dependency. The default build depends directly on `pct` alone, which does the percent-encoding, and every other dependency sits behind a feature. When a dependency's default features pull in something the crate doesn't use, or `std`, set `default-features = false` and list only the features it needs.
 - Declare full versions (`1.2.3`, never `1` or `1.2`) and no range operators, except the `=` pins of the parsers that the tests compare with. Keep every dependency table in alphabetical order.
 - Name a feature after the standard or the crate it enables, and enable optional dependencies with `dep:`.
 - `Cargo.lock` and `fuzz/Cargo.lock` are committed, and CI builds with `--locked`.
